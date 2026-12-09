@@ -1,0 +1,175 @@
+use std::collections::BTreeMap;
+
+use dogwood_ops::{
+    bounds::{add_string, admit, check_json_text, EVENT_FRAMING_DEPTH, MAX_VALUE_DEPTH},
+    EntityInput, EntityRef, EventInput, OpError,
+};
+use magnus::{value::ReprValue, Error, RHash, Ruby, TryConvert, Value};
+use serde::Deserialize;
+use serde_json::Value as Json;
+
+use crate::json;
+
+/// The deepest nesting a value may reach within an event, counted from the event itself,
+/// as the official bindings count it.
+pub const MAX_DEPTH: usize = MAX_VALUE_DEPTH + EVENT_FRAMING_DEPTH;
+
+/// A Ruby event written as the JSON Dogwood reads; `parse` turns it into Dogwood's `EventInput`.
+pub struct EventWrapper(String);
+
+impl TryConvert for EventWrapper {
+    fn try_convert(value: Value) -> Result<Self, Error> {
+        let ruby = Ruby::get_with(value);
+        let event = to_hash(&ruby, value, "EventInput")?;
+        json::dump(&ruby, event.as_value()).map(Self)
+    }
+}
+
+/// A Hash, or a value Ruby converts to one implicitly by `#to_hash`; any other value raises
+/// `TypeError` naming the shape of Dogwood it was given for.
+fn to_hash(ruby: &Ruby, value: Value, shape: &str) -> Result<RHash, Error> {
+    if let Some(hash) = RHash::from_value(value) {
+        return Ok(hash);
+    }
+    if value.respond_to("to_hash", false)? {
+        return RHash::try_convert(value);
+    }
+    Err(Error::new(
+        ruby.exception_type_error(),
+        format!("no implicit conversion of {} into {shape}", value.class()),
+    ))
+}
+
+impl EventWrapper {
+    /// Reads the event within the bounds the official bindings apply, so an event they accept is
+    /// accepted here, and one they reject is rejected before Dogwood sees it.
+    pub fn parse(self) -> Result<EventInput, OpError> {
+        let event = from_str(&self.0)?;
+        check_event(&event).map_err(OpError::message)?;
+        EventJson::deserialize(event)
+            .map(EventInput::from)
+            .map_err(|e| OpError::message(format!("invalid event: {e}")))
+    }
+}
+
+/// Parses JSON text as serde_json does, with the nesting capped first, since the parser then
+/// recurses without a limit.
+fn from_str(text: &str) -> Result<Json, OpError> {
+    check_json_text("event", text, usize::MAX, json::MAX_NESTING).map_err(OpError::message)?;
+    let mut deserializer = serde_json::Deserializer::from_str(text);
+    deserializer.disable_recursion_limit();
+    Json::deserialize(&mut deserializer)
+        .and_then(|value| deserializer.end().map(|()| value))
+        .map_err(|e| OpError::message(format!("invalid event: {e}")))
+}
+
+/// Dogwood's `EventInput`, whose entity references and entities may also take Cedar's shapes.
+#[derive(Deserialize)]
+struct EventJson {
+    #[serde(default)]
+    principal: Option<EntityUidJson>,
+    #[serde(default)]
+    resource: Option<EntityUidJson>,
+    #[serde(default)]
+    entities: Vec<EntityJson>,
+    #[serde(flatten)]
+    input: EventInput,
+}
+
+impl From<EventJson> for EventInput {
+    fn from(event: EventJson) -> Self {
+        EventInput {
+            principal: event.principal.map(EntityRef::from),
+            resource: event.resource.map(EntityRef::from),
+            entities: event.entities.into_iter().map(EntityInput::from).collect(),
+            ..event.input
+        }
+    }
+}
+
+/// An entity reference in any shape Cedar reads one, as Cedar's type of the same name.
+#[derive(Deserialize)]
+#[serde(
+    untagged,
+    expecting = "an entity reference, `{ type, id }` or `{ __entity: { type, id } }`"
+)]
+enum EntityUidJson {
+    ExplicitEntityEscape { __entity: EntityRef },
+    ImplicitEntityEscape(EntityRef),
+}
+
+impl From<EntityUidJson> for EntityRef {
+    fn from(uid: EntityUidJson) -> Self {
+        match uid {
+            EntityUidJson::ExplicitEntityEscape { __entity } => __entity,
+            EntityUidJson::ImplicitEntityEscape(entity) => entity,
+        }
+    }
+}
+
+/// An entity in Cedar's shape, `{ uid, attrs, parents }`, or Dogwood's, `{ type, id, attrs,
+/// parents }`; its tags, which Dogwood does not read, are left out.
+#[derive(Deserialize)]
+struct EntityJson {
+    #[serde(flatten)]
+    identity: EntityIdentity,
+    #[serde(default)]
+    attrs: BTreeMap<String, Json>,
+    #[serde(default)]
+    parents: Vec<EntityUidJson>,
+}
+
+/// The identity of an entity, as `EntityInput` calls its `type` and `id`: under Cedar's `uid`, or
+/// beside its attributes as Dogwood writes it.
+#[derive(Deserialize)]
+#[serde(
+    untagged,
+    expecting = "an entity named by `uid`, or by `type` and `id`"
+)]
+enum EntityIdentity {
+    Uid { uid: EntityUidJson },
+    TypeAndId(EntityRef),
+}
+
+impl From<EntityJson> for EntityInput {
+    fn from(entity: EntityJson) -> Self {
+        let EntityRef { ty, id } = match entity.identity {
+            EntityIdentity::Uid { uid } => uid.into(),
+            EntityIdentity::TypeAndId(entity) => entity,
+        };
+        EntityInput {
+            ty,
+            id,
+            attrs: entity.attrs,
+            parents: entity.parents.into_iter().map(EntityRef::from).collect(),
+        }
+    }
+}
+
+/// The bounds walk of the official bindings: the value count and the nesting are checked as a
+/// container's children are admitted, and every string counts toward the total length.
+fn check_event(event: &Json) -> Result<(), String> {
+    let mut stack = vec![(event, 0usize)];
+    let mut values = 1usize;
+    let mut string_length = 0usize;
+
+    while let Some((value, depth)) = stack.pop() {
+        let child_depth = depth + 1;
+        match value {
+            Json::String(s) => add_string(s.chars().count(), &mut string_length)?,
+            Json::Array(items) => {
+                admit(items.len(), child_depth, MAX_DEPTH, &mut values)?;
+                stack.extend(items.iter().map(|item| (item, child_depth)));
+            }
+            Json::Object(map) => {
+                admit(map.len(), child_depth, MAX_DEPTH, &mut values)?;
+                for (key, item) in map {
+                    add_string(key.chars().count(), &mut string_length)?;
+                    stack.push((item, child_depth));
+                }
+            }
+            Json::Null | Json::Bool(_) | Json::Number(_) => {}
+        }
+    }
+    Ok(())
+}

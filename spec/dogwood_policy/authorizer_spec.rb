@@ -1,0 +1,308 @@
+# frozen_string_literal: true
+
+RSpec.describe DogwoodPolicy::Authorizer do
+  subject(:authorizer) { described_class.new(policy, schema) }
+
+  let(:schema) do
+    <<~SCHEMA
+      namespace Drupe {
+        type LoginInput = { user: String };
+        type ReadInput = { user: String };
+        entity Gateway;
+        entity OAuthUser = { id: String };
+        action "Login" appliesTo {
+          principal: [OAuthUser],
+          resource: [Gateway],
+          context: { input: LoginInput }
+        };
+        action "Read" appliesTo {
+          principal: [OAuthUser],
+          resource: [Gateway],
+          context: { input: ReadInput }
+        };
+      }
+    SCHEMA
+  end
+
+  let(:policy) do
+    <<~POLICY
+      @id("read_after_login")
+      permit (principal, action == Drupe::Action::"Read", resource)
+      when temporal {
+        formerly within 1h Drupe::Action::"Login"::response{ input.user: context.input.user }
+      };
+    POLICY
+  end
+
+  def event(action, timestamp, kind: "request", user: "alice")
+    {
+      action: "Drupe::Action::#{action}", kind: kind, timestamp: timestamp,
+      principal: { type: "Drupe::OAuthUser", id: user },
+      resource: { type: "Drupe::Gateway", id: "gw1" },
+      logged: { input: { user: user } },
+      context: { input: { user: user } }
+    }
+  end
+
+  describe "#authorize" do
+    it "decides each request by the history before it" do
+      decisions = [
+        authorizer.authorize(event("Login", 0)),
+        authorizer.authorize(event("Login", 5, kind: "response")),
+        authorizer.authorize(event("Read", 10)),
+        authorizer.authorize(event("Read", 7200))
+      ]
+
+      expect(decisions.map { |decision| decision&.verdict }).to eq(
+        [DogwoodPolicy::Verdict::DENY, nil, DogwoodPolicy::Verdict::ALLOW, DogwoodPolicy::Verdict::DENY]
+      )
+    end
+
+    it "tells which decision it is, when, and which rules determined it" do
+      authorizer.authorize(event("Login", 0))
+      authorizer.authorize(event("Login", 5, kind: "response"))
+      decision = authorizer.authorize(event("Read", 10))
+
+      expect(decision).to have_attributes(index: 1, timestamp: 10, determining_rules: [0], errors: [])
+    end
+
+    it "shows the size of its policies and history" do
+      authorizer.authorize(event("Login", 0))
+
+      expect(authorizer.inspect).to eq("#<DogwoodPolicy::Authorizer actions=2 decisions=1>")
+    end
+
+    it "answers nil to a history-only event and keeps it in the history" do
+      expect(authorizer.authorize(event("Login", 0, kind: "response"))).to be_nil
+      expect(authorizer.authorize(event("Read", 10))).to be_allowed
+    end
+
+    it "decides inside a Fiber as it does on the thread" do
+      authorizer.authorize(event("Login", 0, kind: "response"))
+
+      expect(Fiber.new { authorizer.authorize(event("Read", 10)) }.resume).to be_allowed
+    end
+
+    it "keeps the history of one user from another" do
+      authorizer.authorize(event("Login", 0, kind: "response", user: "bob"))
+
+      expect(authorizer.authorize(event("Read", 10))).not_to be_allowed
+    end
+
+    it "restores a history by authorizing its stored events again in order" do
+      stored = [event("Login", 0, kind: "response")]
+      restored = described_class.new(policy, schema)
+      stored.each { |past| restored.authorize(past) }
+
+      expect(restored.authorize(event("Read", 10))).to be_allowed
+    end
+
+    it "reads the request scope and context from cedar_policy objects" do
+      authorizer.authorize(event("Login", 0, kind: "response"))
+      read = event("Read", 10).merge(
+        principal: CedarPolicy::EntityUid.new("Drupe::OAuthUser", "alice"),
+        resource: CedarPolicy::EntityUid.new("Drupe::Gateway", "gw1"),
+        context: CedarPolicy::Context.new({ input: { user: "alice" } })
+      )
+
+      expect(authorizer.authorize(read)).to be_allowed
+    end
+
+    it "raises EventError for an event earlier than the last and keeps deciding after it" do
+      authorizer.authorize(event("Login", 5, kind: "response"))
+
+      expect { authorizer.authorize(event("Read", 1)) }.to raise_error(DogwoodPolicy::EventError, /before/)
+      expect(authorizer.authorize(event("Read", 10))).to be_allowed
+    end
+
+    it "raises EventError for an action the schema does not declare" do
+      expect { authorizer.authorize(event("Write", 0)) }
+        .to raise_error(DogwoodPolicy::EventError, /unknown action/)
+    end
+
+    it "raises EventError for a history event that does not conform to the event schema" do
+      response = event("Login", 0, kind: "response").merge(logged: {})
+
+      expect { authorizer.authorize(response) }.to raise_error(DogwoodPolicy::EventError, /not recorded/)
+    end
+
+    it "raises TypeError for an event without #to_hash" do
+      expect { authorizer.authorize(1) }.to raise_error(TypeError, "no implicit conversion of Integer into EventInput")
+    end
+
+    it "raises EventError for a request scope that is not an entity reference" do
+      expect { authorizer.authorize(event("Read", 0).merge(principal: 1)) }
+        .to raise_error(DogwoodPolicy::EventError, /invalid event/)
+    end
+
+    it "raises EventError for an event without a timestamp" do
+      expect { authorizer.authorize(event("Read", 0).except(:timestamp)) }
+        .to raise_error(DogwoodPolicy::EventError, /timestamp/)
+    end
+
+    it "keeps the structured diagnostic of an EventError" do
+      expect { authorizer.authorize(event("Read", 0).except(:timestamp)) }
+        .to raise_error(DogwoodPolicy::EventError) { |error|
+          expect(error.diagnostic).to have_attributes(severity: :error, message: error.message, labels: [])
+        }
+    end
+  end
+
+  describe "values" do
+    let(:schema) do
+      <<~SCHEMA
+        entity User;
+        action "Pay" appliesTo {
+          principal: [User], resource: [User],
+          context: { input: { payee: User, amount: decimal } }
+        };
+      SCHEMA
+    end
+    let(:policy) do
+      <<~POLICY
+        permit(principal, action, resource)
+        when { context.input.payee == resource && context.input.amount.lessThan(decimal("10.0")) };
+      POLICY
+    end
+
+    def pay(amount)
+      input = { payee: CedarPolicy::EntityUid.new("User", "bob"), amount: amount }
+      authorizer.authorize(
+        action: "Action::Pay", timestamp: 0,
+        principal: { type: "User", id: "alice" }, resource: { type: "User", id: "bob" },
+        logged: { input: input }, context: { input: input }
+      )
+    end
+
+    it "reads a cedar_policy entity reference and a BigDecimal as Dogwood values" do
+      expect(pay(BigDecimal("9.99"))).to be_allowed
+    end
+
+    it "compares a BigDecimal by its value" do
+      expect(pay(BigDecimal("10.5"))).not_to be_allowed
+    end
+
+    it "raises for a value without a JSON form, as cedar_policy does" do
+      expect { pay(Time.now) }.to raise_error(JSON::GeneratorError)
+    end
+  end
+
+  describe "event bounds" do
+    def nested(depth) = depth.zero? ? "alice" : [nested(depth - 1)]
+
+    let(:schema) do
+      <<~SCHEMA
+        entity User;
+        action "Call" appliesTo { principal: [User], resource: [User], context: { input: { list: Set<String> } } };
+      SCHEMA
+    end
+    let(:policy) { "permit(principal, action, resource);" }
+
+    def call_with(value)
+      authorizer.authorize(
+        action: "Action::Call", timestamp: 0,
+        principal: { type: "User", id: "a" }, resource: { type: "User", id: "a" },
+        logged: { input: { list: value } }, context: { input: { list: value } }
+      )
+    end
+
+    it "takes a value nested as deep as Dogwood allows" do
+      expect { call_with(nested(127)) }.not_to raise_error
+    end
+
+    it "raises EventError for a value nested deeper than Dogwood allows" do
+      expect { call_with(nested(128)) }.to raise_error(DogwoodPolicy::EventError, /nested deeper/)
+    end
+
+    it "raises EventError for an event with more values than Dogwood allows" do
+      expect { call_with(Array.new(100_001, "a")) }.to raise_error(DogwoodPolicy::EventError, /values/)
+    end
+
+    it "raises EventError for strings longer in total than Dogwood allows" do
+      expect { call_with(["a" * (16 * 1024 * 1024)]) }.to raise_error(DogwoodPolicy::EventError, /strings total/)
+    end
+  end
+
+  describe "fail-closed decisions" do
+    it "denies a request whose context does not conform and returns why" do
+      decision = authorizer.authorize(event("Read", 0).merge(context: { input: {} }))
+
+      expect(decision).to have_attributes(verdict: DogwoodPolicy::Verdict::DENY, allowed?: false)
+      expect(decision.errors).to include(/nonconforming request/)
+    end
+  end
+
+  describe "entities" do
+    let(:schema) do
+      <<~SCHEMA
+        entity Team;
+        entity User in [Team] = { dept: String };
+        action "Read" appliesTo { principal: [User], resource: [User], context: {} };
+      SCHEMA
+    end
+    let(:policy) { 'permit(principal in Team::"eng", action, resource) when { principal.dept == "eng" };' }
+
+    def read_with(entities)
+      authorizer.authorize(
+        action: "Action::Read", timestamp: 0,
+        principal: { type: "User", id: "alice" }, resource: { type: "User", id: "alice" },
+        entities: entities
+      )
+    end
+
+    it "reads entities in the shape of Dogwood" do
+      entity = { type: "User", id: "alice", attrs: { dept: "eng" }, parents: [{ type: "Team", id: "eng" }] }
+
+      expect(read_with([entity])).to be_allowed
+    end
+
+    it "reads entities in the shape of Cedar and cedar_policy objects" do
+      entities = CedarPolicy::Entities.new([
+                                             CedarPolicy::Entity.new(
+                                               CedarPolicy::EntityUid.new("User", "alice"),
+                                               attrs: { dept: "eng" },
+                                               parents: [CedarPolicy::EntityUid.new("Team", "eng")]
+                                             )
+                                           ])
+
+      expect(read_with(entities)).to be_allowed
+    end
+  end
+
+  describe ".new" do
+    it "raises AuthorizerError with the diagnostic of a policy that does not parse" do
+      expect { described_class.new("permit(", schema) }.to raise_error(DogwoodPolicy::AuthorizerError) do |error|
+        expect(error.diagnostic).to have_attributes(severity: :error, message: error.message)
+        expect(error.diagnostic.labels).to contain_exactly(have_attributes(start: Integer, len: Integer))
+      end
+    end
+
+    it "takes the event schema, providers, and macros as keywords" do
+      authorizer = described_class.new(policy, schema, event_schema: nil, providers: nil, macros: nil)
+
+      expect(authorizer.decision_kinds).to eq(["request"])
+    end
+  end
+
+  describe "the history it keeps" do
+    before do
+      authorizer.authorize(event("Login", 0))
+      authorizer.authorize(event("Login", 5, kind: "response"))
+    end
+
+    it "tells what it has decided" do
+      expect(authorizer).to have_attributes(
+        decision_count: 1, last_timestamp: 5,
+        actions: ["Drupe::Action::Login", "Drupe::Action::Read"],
+        event_kinds: %w[error request response]
+      )
+    end
+
+    it "forgets the history on #reset" do
+      authorizer.reset
+
+      expect(authorizer).to have_attributes(decision_count: 0, last_timestamp: nil)
+      expect(authorizer.authorize(event("Read", 10))).not_to be_allowed
+    end
+  end
+end

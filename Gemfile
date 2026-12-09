@@ -15,3 +15,6 @@ gem "rspec", "~> 3.13"
 gem "rubocop", "~> 1.93"
 
 gem "simplecov", "~> 1.3.2"
+
+# Values the binding writes into events by duck typing, without depending on the gem
+gem "cedar_policy", "~> 0.10"

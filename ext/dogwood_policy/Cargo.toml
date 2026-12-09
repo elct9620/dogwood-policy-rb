@@ -10,5 +10,12 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+# The operations shared with the `dogwood` CLI and the official Python and
+# WebAssembly bindings, so every decision matches theirs
+dogwood-ops = "1.2"
 magnus = "0.9.4"
 rb-sys = { version = ">=0.9.113", features = ["stable-api-compiled-fallback"] }
+serde = "1"
+serde_json = { version = "1.0", features = ["unbounded_depth"] }
+# Gives Cedar a stack it can measure where Ruby's is not; see `on_core_stack`
+stacker = "0.1"

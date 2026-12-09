@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require "bigdecimal"
+require "json"
+
 require_relative "dogwood_policy/version"
 
 begin
@@ -8,3 +11,7 @@ begin
 rescue LoadError
   require "dogwood_policy/dogwood_policy"
 end
+
+# These reopen classes and read constants the native extension defines
+require_relative "dogwood_policy/error"
+require_relative "dogwood_policy/json_serializable"

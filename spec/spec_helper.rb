@@ -7,6 +7,7 @@ SimpleCov.start do
 end
 
 require "dogwood_policy"
+require "cedar_policy"
 
 RSpec.configure do |config|
   # Enable flags like --only-failures and --next-failure

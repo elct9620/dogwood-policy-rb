@@ -1,0 +1,56 @@
+use dogwood_ops::AuthorizerDecision;
+use magnus::{method, Error, Module, Ruby};
+
+use crate::{verdict::RVerdict, DOGWOOD_POLICY};
+
+/// The decision for one event: the verdict, and why.
+#[magnus::wrap(class = "DogwoodPolicy::AuthorizerDecision")]
+pub struct RAuthorizerDecision(AuthorizerDecision);
+
+impl RAuthorizerDecision {
+    fn index(&self) -> usize {
+        self.0.index
+    }
+
+    fn timestamp(&self) -> i64 {
+        self.0.timestamp
+    }
+
+    fn verdict(&self) -> RVerdict {
+        self.0.verdict.into()
+    }
+
+    fn is_allowed(&self) -> bool {
+        self.0.allowed
+    }
+
+    fn determining_rules(&self) -> Vec<usize> {
+        self.0.determining_rules.clone()
+    }
+
+    fn errors(&self) -> Vec<String> {
+        self.0.errors.clone()
+    }
+}
+
+impl From<AuthorizerDecision> for RAuthorizerDecision {
+    fn from(decision: AuthorizerDecision) -> Self {
+        RAuthorizerDecision(decision)
+    }
+}
+
+pub fn init(ruby: &Ruby) -> Result<(), Error> {
+    let module = ruby.get_inner(&DOGWOOD_POLICY);
+    let class = module.define_class("AuthorizerDecision", ruby.class_object())?;
+    class.define_method("index", method!(RAuthorizerDecision::index, 0))?;
+    class.define_method("timestamp", method!(RAuthorizerDecision::timestamp, 0))?;
+    class.define_method("verdict", method!(RAuthorizerDecision::verdict, 0))?;
+    class.define_method("allowed?", method!(RAuthorizerDecision::is_allowed, 0))?;
+    class.define_method(
+        "determining_rules",
+        method!(RAuthorizerDecision::determining_rules, 0),
+    )?;
+    class.define_method("errors", method!(RAuthorizerDecision::errors, 0))?;
+
+    Ok(())
+}
