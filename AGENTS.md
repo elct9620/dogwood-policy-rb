@@ -31,6 +31,7 @@ Run `bin/setup` once after clone; it points git hooks to `.githooks/`.
 | `ext/dogwood_policy/src/lib.rs` | Where each Ruby class is registered |
 | `lib/dogwood_policy.rb` | Load order of Ruby classes and the native extension |
 | `/Users/elct9620/Workspace/Ruby/cedar_policy/AGENTS.md` | The binding conventions this gem follows |
+| `spec/dogwood_policy/authorizer_spec.rb` | The behavior the binding promises, by example |
 | `rakelib/native.rake` | How cross-platform native gems are built |
 | `.github/workflows/` | The CI gate and the release pipeline |
 | `.claude/hooks/` | Checks that run on each edit and at each turn end |
