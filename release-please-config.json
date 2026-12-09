@@ -1,6 +1,7 @@
 {
   "release-type": "ruby",
   "bump-minor-pre-major": true,
+  "initial-version": "0.1.0",
   "packages": {
     ".":{
         "component": "dogwood_policy",
