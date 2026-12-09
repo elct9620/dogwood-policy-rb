@@ -1,0 +1,36 @@
+# AGENTS.md
+
+## Intent
+
+This gem is the Ruby binding for the Dogwood policy language.
+It gives Ruby applications live authorization with temporal conditions, as cedar_policy does for Cedar.
+
+## How We Work
+
+| Topic | Rule |
+|---|---|
+| Behavior | Follow upstream `dogwood-ops` and the official Python and WASM bindings; never decide semantics locally; users keep the event history |
+| Ruby API | Follow cedar_policy conventions; errors name the object not built and inherit `DogwoodPolicy::Error` |
+| Inputs | Accept cedar_policy objects by `#to_hash` or `#as_json` only; no dependency on that gem; policies and schemas are strings |
+| Workflow | `/coding:write` implements; `/coding:inspect` reviews; run `rake compile` after a Rust change |
+| Commits | Commit on `main`, no pull requests; push or publish only with user approval |
+
+Run `bin/setup` once after clone; it points git hooks to `.githooks/`.
+
+| When this changes | Also update |
+|---|---|
+| The public Ruby API | Usage in `README.md` |
+| A roadmap item is done | Roadmap checkbox in `README.md` |
+| The Rust toolchain | `rust-toolchain.toml` only; the workflows read it |
+| The gem version | Nothing by hand; release-please sets it from commit messages |
+
+## Index
+
+| Path | What you learn here |
+|---|---|
+| `ext/dogwood_policy/src/lib.rs` | Where each Ruby class is registered |
+| `lib/dogwood_policy.rb` | Load order of Ruby classes and the native extension |
+| `/Users/elct9620/Workspace/Ruby/cedar_policy/AGENTS.md` | The binding conventions this gem follows |
+| `rakelib/native.rake` | How cross-platform native gems are built |
+| `.github/workflows/` | The CI gate and the release pipeline |
+| `.claude/hooks/` | Checks that run on each edit and at each turn end |

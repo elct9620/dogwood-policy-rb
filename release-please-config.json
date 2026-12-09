@@ -1,0 +1,18 @@
+{
+  "release-type": "ruby",
+  "bump-minor-pre-major": true,
+  "packages": {
+    ".":{
+        "component": "dogwood_policy",
+        "include-component-in-tag": false,
+        "release-type": "ruby"
+      }
+  },
+  "extra-files": [
+    {
+      "type": "toml",
+      "path": "ext/dogwood_policy/Cargo.toml",
+      "jsonpath": "$.package.version"
+    }
+  ]
+}
