@@ -1,7 +1,7 @@
-use dogwood_ops::AuthorizerDecision;
-use magnus::{method, Error, Module, Ruby};
+use dogwood_ops::{AuthorizerDecision, Verdict};
+use magnus::{method, Error, Module, Ruby, Symbol};
 
-use crate::{verdict::RVerdict, DOGWOOD_POLICY};
+use crate::DOGWOOD_POLICY;
 
 /// The decision for one event: the verdict, and why.
 #[magnus::wrap(class = "DogwoodPolicy::AuthorizerDecision")]
@@ -16,8 +16,12 @@ impl RAuthorizerDecision {
         self.0.timestamp
     }
 
-    fn verdict(&self) -> RVerdict {
-        self.0.verdict.into()
+    /// `:allow` or `:deny`, as Dogwood writes a verdict.
+    fn verdict(ruby: &Ruby, rb_self: &Self) -> Symbol {
+        match rb_self.0.verdict {
+            Verdict::Allow => ruby.to_symbol("allow"),
+            Verdict::Deny => ruby.to_symbol("deny"),
+        }
     }
 
     fn is_allowed(&self) -> bool {

@@ -12,7 +12,6 @@ mod service_schema;
 mod utils;
 mod validation_result;
 mod validator;
-mod verdict;
 
 static DOGWOOD_POLICY: Lazy<RModule> =
     Lazy::new(|ruby| ruby.define_module("DogwoodPolicy").unwrap());
@@ -23,7 +22,6 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
 
     error::init(ruby)?;
     json::init(ruby)?;
-    verdict::init(ruby)?;
     authorizer_decision::init(ruby)?;
     service_schema::init(ruby, &module)?;
     policy_schema::init(ruby, &module)?;

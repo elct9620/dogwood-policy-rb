@@ -53,9 +53,7 @@ RSpec.describe DogwoodPolicy::Authorizer do
         authorizer.authorize(event("Read", 7200))
       ]
 
-      expect(decisions.map { |decision| decision&.verdict }).to eq(
-        [DogwoodPolicy::Verdict::DENY, nil, DogwoodPolicy::Verdict::ALLOW, DogwoodPolicy::Verdict::DENY]
-      )
+      expect(decisions.map { |decision| decision&.verdict }).to eq([:deny, nil, :allow, :deny])
     end
 
     it "tells which decision it is, when, and which rules determined it" do
@@ -227,7 +225,7 @@ RSpec.describe DogwoodPolicy::Authorizer do
     it "denies a request whose context does not conform and returns why" do
       decision = authorizer.authorize(event("Read", 0).merge(context: { input: {} }))
 
-      expect(decision).to have_attributes(verdict: DogwoodPolicy::Verdict::DENY, allowed?: false)
+      expect(decision).to have_attributes(verdict: :deny, allowed?: false)
       expect(decision.errors).to include(/nonconforming request/)
     end
   end

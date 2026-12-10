@@ -86,7 +86,7 @@ def event(action, timestamp, kind: "request")
   }
 end
 
-authorizer.authorize(event("Login", 0))                     # => AuthorizerDecision, Deny
+authorizer.authorize(event("Login", 0)).verdict             # => :deny
 authorizer.authorize(event("Login", 5, kind: "response"))   # => nil, history only
 authorizer.authorize(event("Read", 10)).allowed?            # => true
 authorizer.authorize(event("Read", 7200)).allowed?          # => false, the login is over an hour old
@@ -100,7 +100,7 @@ An event Dogwood rejects raises `DogwoodPolicy::EventError` and stays out of the
 
 | Method | Returns |
 |---|---|
-| `#verdict` | `DogwoodPolicy::Verdict::ALLOW` or `DENY` |
+| `#verdict` | `:allow` or `:deny` |
 | `#allowed?` | Whether the verdict allows |
 | `#determining_rules` | Indices of the rules that determined the verdict |
 | `#errors` | Messages of evaluation errors; any error denies the verdict |
