@@ -269,6 +269,50 @@ RSpec.describe DogwoodPolicy::Authorizer do
     end
   end
 
+  describe "a Cedar request carried over from cedar_policy" do
+    let(:schema) do
+      <<~SCHEMA
+        entity User;
+        entity Image { owner: User };
+        type ViewInput = { ip: String };
+        action view appliesTo { principal: [User], resource: [Image], context: { input: ViewInput } };
+      SCHEMA
+    end
+    let(:policy) do
+      <<~POLICY
+        permit(principal, action == Action::"view", resource)
+        when { resource.owner == principal && context.input.ip == "127.0.0.1" };
+      POLICY
+    end
+    let(:principal) { CedarPolicy::EntityUid.new("User", "1") }
+    let(:resource) { CedarPolicy::EntityUid.new("Image", "1") }
+    let(:entities) { CedarPolicy::Entities.new([{ uid: resource, attrs: { owner: principal } }]) }
+    let(:context) { CedarPolicy::Context.new(input: { ip: "127.0.0.1" }) }
+
+    def event(**fields)
+      { action: "Action::view", timestamp: 0, principal: principal, resource: resource, entities: entities,
+        context: context, logged: context }.merge(fields)
+    end
+
+    it "decides as cedar_policy does on the same policy and objects" do
+      request = CedarPolicy::Request.new(principal, CedarPolicy::EntityUid.new("Action", "view"), resource, context)
+      cedar = CedarPolicy::Authorizer.new.authorize(request, CedarPolicy::PolicySet.new(policy), entities)
+
+      expect(cedar.decision).to eq(CedarPolicy::Decision::ALLOW)
+      expect(authorizer.authorize(event)).to have_attributes(allowed?: true, determining_rules: [0])
+    end
+
+    it "raises EventError for the action as a Cedar literal" do
+      expect { authorizer.authorize(event(action: 'Action::"view"')) }
+        .to raise_error(DogwoodPolicy::EventError, /fully qualified/)
+    end
+
+    it "raises EventError for a context without groups" do
+      expect { authorizer.authorize(event(context: CedarPolicy::Context.new(ip: "127.0.0.1"))) }
+        .to raise_error(DogwoodPolicy::EventError, /expected a map/)
+    end
+  end
+
   describe ".new" do
     it "raises AuthorizerError with the diagnostic of a policy that does not parse" do
       expect { described_class.new("permit(", schema) }.to raise_error(DogwoodPolicy::AuthorizerError) do |error|
