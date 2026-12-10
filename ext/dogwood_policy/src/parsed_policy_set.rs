@@ -1,8 +1,11 @@
 use dogwood_ops::{dogwood_language::ParsedPolicySet, OpError, PolicySummary};
-use magnus::{function, method, Error, Module, Object, RArray, RModule, Ruby};
+use magnus::{
+    function, method, scan_args::scan_args, Error, Module, Object, RArray, RModule, Ruby, Value,
+};
 
 use crate::{
     error::{self, POLICY_SET_ERROR},
+    informalization::RInformalization,
     lowered_policy_set::RLoweredPolicySet,
     policy_schema::RPolicySchema,
     service_schema::{RServiceSchema, ServiceSources},
@@ -70,6 +73,20 @@ impl RParsedPolicySet {
         })
         .map_err(|e| error::raise(ruby, &POLICY_SET_ERROR, &e))
     }
+
+    /// The policies in semi-English. With an action schema, a single namespace it declares is
+    /// dropped from names; one that does not compile is treated as absent, as Dogwood treats
+    /// it. Nothing is validated, so a policy that would not validate is still explained.
+    fn explain(ruby: &Ruby, rb_self: &Self, args: &[Value]) -> Result<RInformalization, Error> {
+        let args = scan_args::<(), (Option<Option<&RPolicySchema>>,), (), (), (), ()>(args)?;
+        let schema = args.optional.0.flatten();
+        without_gvl(ruby, || {
+            rb_self
+                .parsed
+                .informalize(schema.map(|schema| &schema.schema))
+        })
+        .map(RInformalization::from)
+    }
 }
 
 /// What one parsed policy uses: its temporal clauses and the providers it calls.
@@ -101,6 +118,7 @@ pub fn init(ruby: &Ruby, module: &RModule) -> Result<(), Error> {
     class.define_method("policy_count", method!(RParsedPolicySet::policy_count, 0))?;
     class.define_method("policies", method!(RParsedPolicySet::policies, 0))?;
     class.define_method("lower", method!(RParsedPolicySet::lower, 1))?;
+    class.define_method("explain", method!(RParsedPolicySet::explain, -1))?;
 
     let summary = module.define_class("PolicySummary", ruby.class_object())?;
     summary.define_method("temporal_count", method!(RPolicySummary::temporal_count, 0))?;

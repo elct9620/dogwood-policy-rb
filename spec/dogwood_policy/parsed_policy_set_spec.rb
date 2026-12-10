@@ -55,4 +55,67 @@ RSpec.describe DogwoodPolicy::ParsedPolicySet do
         .to raise_error(DogwoodPolicy::PolicySetError, /failed to resolve type: Nope/)
     end
   end
+
+  describe "#explain" do
+    let(:policy) do
+      <<~POLICY
+        // 登入後一小時內可讀取
+        permit (principal, action == Drupe::Action::"Read", resource)
+        when temporal { formerly within 1h Drupe::Action::"Login"::response{ input.user: context.input.user } };
+      POLICY
+    end
+    let(:schema) do
+      DogwoodPolicy::PolicySchema.new(<<~SCHEMA)
+        namespace Drupe {
+          type LoginInput = { user: String };
+          type ReadInput = { user: String };
+          entity Gateway;
+          entity OAuthUser = { id: String };
+          action "Login" appliesTo { principal: [OAuthUser], resource: [Gateway], context: { input: LoginInput } };
+          action "Read" appliesTo { principal: [OAuthUser], resource: [Gateway], context: { input: ReadInput } };
+        }
+      SCHEMA
+    end
+
+    it "writes each name in full without an action schema, given none or nil" do
+      expect([policies.explain, policies.explain(nil)].map(&:to_s))
+        .to all(include('perform Drupe::Action::"Read" on any resource'))
+    end
+
+    it "drops the single namespace an action schema declares" do
+      expect(policies.explain(schema).to_s).to eq(<<~TEXT.chomp)
+        Only past events from this request's principal count.
+
+        Rule 1
+        PERMIT any principal to perform Read on any resource
+          when:
+            a Login response with this request's user occurred within the last 1 hour
+      TEXT
+    end
+
+    it "states the event schema's pins before a temporal clause, and only then" do
+      without_temporal = described_class.new('permit (principal, action == Drupe::Action::"Read", resource);', service)
+
+      expect(policies.explain.preamble.to_s).to eq("Only past events from this request's principal count.")
+      expect(without_temporal.explain.preamble).to be_nil
+    end
+
+    it "keeps each rule as a phrase tree over the source it came from" do
+      explanation = policies.explain(schema)
+      rule = explanation.rules.first
+
+      expect(rule).to have_attributes(layout: :Block, span: Range, to_s: explanation.to_s.split("\n\n").last)
+      expect(policy.byteslice(rule.span)).to eq(policy.lines.drop(1).join.strip)
+      expect(rule.children).to all(be_a(DogwoodPolicy::Phrase))
+      expect(rule.template).to include("{0}")
+    end
+
+    it "names each layout as Dogwood serializes it" do
+      walk = ->(phrase) { [phrase, *phrase.children.flat_map(&walk)] }
+      layouts = policies.explain(schema).rules.flat_map(&walk).map(&:layout)
+
+      expect(layouts).to include(:Block, :Inline)
+      expect(layouts - %i[Inline Block Hanging]).to be_empty
+    end
+  end
 end

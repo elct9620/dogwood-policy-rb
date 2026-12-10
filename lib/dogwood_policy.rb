@@ -10,6 +10,7 @@ require_relative "dogwood_policy/timepoint_verdict"
 require_relative "dogwood_policy/rejected_event"
 require_relative "dogwood_policy/temporal_field"
 require_relative "dogwood_policy/provider_field"
+require_relative "dogwood_policy/phrase"
 require_relative "dogwood_policy/json_serializable"
 
 begin

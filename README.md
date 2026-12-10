@@ -141,6 +141,23 @@ policies.decision_kinds                # => ["request"]
 
 A policy with a `temporal` or `guardrails` clause is not self-contained: Cedar reads the clause's value from `context.<id>`, a `TemporalField`, or `context.providers.<id>`, a `ProviderField`, which only Dogwood computes from the history or the provider. Cedar decides such a policy on its own only when each decision is given those values.
 
+### Explain
+
+`ParsedPolicySet#explain` writes the policies in semi-English, as `dogwood explain` does, and returns a `DogwoodPolicy::Informalization`. Given a `PolicySchema`, it drops the single namespace the schema declares from names; it validates nothing, so a policy that would not validate is still explained.
+
+```ruby
+explanation = parsed.explain(DogwoodPolicy::PolicySchema.new(schema))
+puts explanation
+# Only past events from this request's principal count.
+#
+# Rule 1
+# PERMIT any principal to perform Read on any resource
+#   when:
+#     a Login response with this request's user occurred within the last 1 hour
+```
+
+The text is also a tree to walk: `#preamble`, the event schema's pins when a temporal clause needs them, and `#rules`, one per policy, are `DogwoodPolicy::Phrase`s. A phrase has a `#template` whose `{0}`, `{1}`, … slots hold its `#children`, a `#layout` hint named as Dogwood names it, such as `:Block`, and a `#span`, the byte range of the source it came from, so `policy.byteslice(phrase.span)` reads it back; `String#[]` counts characters, not bytes. The span is nil for text Dogwood adds that no source wrote, such as the preamble.
+
 ### Threads
 
 Each call into Dogwood releases the GVL, so other threads keep running while it builds, validates or decides. An `Authorizer` can be shared across threads: their calls take turns, and their events join one history in that order, so one `Authorizer` per session is usually what you want. `Thread#kill` and `Timeout` wait for the call to finish, so an event they interrupt is still in the history.
@@ -205,7 +222,7 @@ The logged record must log the fields the action's signature requires; an event 
 * [x] Check and validate policies against the schemas
 * [x] Lower policies to Cedar
 * [x] Replay a trace
-* [ ] Explain policies
+* [x] Explain policies
 * [ ] Check action schemas, event schemas and provider declarations
 * [ ] Generate a Cedar action schema from an MCP `tools/list` manifest
 
