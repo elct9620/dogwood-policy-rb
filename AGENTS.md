@@ -30,7 +30,8 @@ Run `bin/setup` once after clone; it points git hooks to `.githooks/`.
 
 | Path | What you learn here |
 |---|---|
-| `ext/dogwood_policy/src/lib.rs` | Where each Ruby class is registered |
+| `ext/dogwood_policy/src/lib.rs` | Where each opaque Ruby class is registered |
+| `lib/dogwood_policy/error.rb` | The exceptions Dogwood errors map to |
 | `lib/dogwood_policy.rb` | Load order of Ruby classes and the native extension |
 | `/Users/elct9620/Workspace/Ruby/cedar_policy/AGENTS.md` | The binding conventions this gem follows |
 | `spec/dogwood_policy/authorizer_spec.rb` | The behavior the binding promises, by example |

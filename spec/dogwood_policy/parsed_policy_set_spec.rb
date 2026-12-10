@@ -25,8 +25,10 @@ RSpec.describe DogwoodPolicy::ParsedPolicySet do
 
   it "raises PolicySetError with the diagnostic of a policy that does not parse" do
     expect { described_class.new("permit(", service) }.to raise_error(DogwoodPolicy::PolicySetError) do |error|
-      expect(error.diagnostic).to have_attributes(severity: :error, message: error.message)
-      expect(error.diagnostic.labels).to contain_exactly(have_attributes(start: Integer, len: Integer))
+      expect(error.diagnostic).to have_attributes(severity: :error, code: nil, message: error.message,
+                                                  help: nil, spanned: true, related: [])
+      expect(error.diagnostic.labels).to contain_exactly(have_attributes(start: Integer, len: Integer,
+                                                                         message: /unexpected end of input/))
     end
   end
 

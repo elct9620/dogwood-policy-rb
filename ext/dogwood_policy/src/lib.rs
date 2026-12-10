@@ -20,8 +20,6 @@ static DOGWOOD_POLICY: Lazy<RModule> =
 fn init(ruby: &Ruby) -> Result<(), Error> {
     let module = ruby.get_inner(&DOGWOOD_POLICY);
 
-    error::init(ruby)?;
-    json::init(ruby)?;
     authorizer_decision::init(ruby)?;
     service_schema::init(ruby, &module)?;
     policy_schema::init(ruby, &module)?;

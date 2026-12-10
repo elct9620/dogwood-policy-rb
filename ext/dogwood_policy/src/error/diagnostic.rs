@@ -1,22 +1,18 @@
 use dogwood_ops::OpError;
-use magnus::{value::Lazy, Attr, Error, IntoValue, Module, RClass, Ruby, Value};
+use magnus::{value::Lazy, IntoValue, Module, RClass, Ruby, Value};
 use serde::Deserialize;
 
 use crate::{utils::new_diagnostic, DOGWOOD_POLICY};
 
-/// A finding of Dogwood: what went wrong, how severe it is, and where in the source.
+// Both classes are defined in lib/dogwood_policy/diagnostic.rb, which loads before the extension.
 static DIAGNOSTIC: Lazy<RClass> = Lazy::new(|ruby| {
     ruby.get_inner(&DOGWOOD_POLICY)
-        .define_class("Diagnostic", ruby.class_object())
+        .const_get("Diagnostic")
         .unwrap()
 });
 
-/// A span of the source a diagnostic points at, in bytes.
-static LABEL: Lazy<RClass> = Lazy::new(|ruby| {
-    ruby.get_inner(&DIAGNOSTIC)
-        .define_class("Label", ruby.class_object())
-        .unwrap()
-});
+static LABEL: Lazy<RClass> =
+    Lazy::new(|ruby| ruby.get_inner(&DIAGNOSTIC).const_get("Label").unwrap());
 
 /// `dogwood_ops::Diagnostic` as it serializes, alone or as the finding of an error.
 #[derive(Deserialize)]
@@ -97,20 +93,4 @@ impl IntoValue for Label {
             ],
         )
     }
-}
-
-pub fn init(ruby: &Ruby) -> Result<(), Error> {
-    let diagnostic = ruby.get_inner(&DIAGNOSTIC);
-    for name in [
-        "severity", "code", "message", "labels", "help", "spanned", "related",
-    ] {
-        diagnostic.define_attr(name, Attr::Read)?;
-    }
-
-    let label = ruby.get_inner(&LABEL);
-    for name in ["start", "len", "message"] {
-        label.define_attr(name, Attr::Read)?;
-    }
-
-    Ok(())
 }
