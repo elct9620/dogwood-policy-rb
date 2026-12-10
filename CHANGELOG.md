@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.0](https://github.com/elct9620/dogwood-policy-rb/compare/v0.1.0...v0.2.0) (2026-12-10)
+
+
+### Features
+
+* replay a trace through a lowered policy set ([55b28ec](https://github.com/elct9620/dogwood-policy-rb/commit/55b28ec1df6c30d247427b18f4ea894bdfe2cbec))
+* write a lowered policy set as Cedar policies and schema ([3e2bfb9](https://github.com/elct9620/dogwood-policy-rb/commit/3e2bfb9232e812c813d03bd733b4148435ace2c5))
+
 ## 0.1.0 (2026-12-10)
 
 
