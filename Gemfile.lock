@@ -10,19 +10,19 @@ GEM
   specs:
     ast (2.4.3)
     bigdecimal (3.3.1)
-    cedar_policy (0.10.1)
+    cedar_policy (0.12.1)
       json (>= 2.15.2)
-    cedar_policy (0.10.1-aarch64-linux-gnu)
+    cedar_policy (0.12.1-aarch64-linux-gnu)
       json (>= 2.15.2)
-    cedar_policy (0.10.1-aarch64-linux-musl)
+    cedar_policy (0.12.1-aarch64-linux-musl)
       json (>= 2.15.2)
-    cedar_policy (0.10.1-arm64-darwin)
+    cedar_policy (0.12.1-arm64-darwin)
       json (>= 2.15.2)
-    cedar_policy (0.10.1-x86_64-darwin)
+    cedar_policy (0.12.1-x86_64-darwin)
       json (>= 2.15.2)
-    cedar_policy (0.10.1-x86_64-linux-gnu)
+    cedar_policy (0.12.1-x86_64-linux-gnu)
       json (>= 2.15.2)
-    cedar_policy (0.10.1-x86_64-linux-musl)
+    cedar_policy (0.12.1-x86_64-linux-musl)
       json (>= 2.15.2)
     diff-lcs (1.6.2)
     json (3.2.0)
@@ -109,13 +109,13 @@ DEPENDENCIES
 CHECKSUMS
   ast (2.4.3) sha256=954615157c1d6a382bc27d690d973195e79db7f55e9765ac7c481c60bdb4d383
   bigdecimal (3.3.1) sha256=eaa01e228be54c4f9f53bf3cc34fe3d5e845c31963e7fcc5bedb05a4e7d52218
-  cedar_policy (0.10.1) sha256=c9bc7285779578d1389823b233df9cf6e864635c5dd534680ec774d6cd8c20d3
-  cedar_policy (0.10.1-aarch64-linux-gnu) sha256=6adca503854d26b964c7ab316d58b7cc33927944275d619692827ee4b8680930
-  cedar_policy (0.10.1-aarch64-linux-musl) sha256=ef171eacae56147678cd089a8aea76e9d7e32b8cf9562a53a49e0d574127b884
-  cedar_policy (0.10.1-arm64-darwin) sha256=06c7896814d401c127d83e110e9edc1ffba38234f6a8eac133abb04e9d4a715b
-  cedar_policy (0.10.1-x86_64-darwin) sha256=561de469cde5a3bd3152f895911d45ecea93bd640da635d109a8938a0496c090
-  cedar_policy (0.10.1-x86_64-linux-gnu) sha256=3f383f85402b1d65dc888ae9be3a553109c35563a16013720725bd0e5e246733
-  cedar_policy (0.10.1-x86_64-linux-musl) sha256=e1e88410adab809c8d826029224eaf44acca250cc30eb521dff6cf24047d6ecf
+  cedar_policy (0.12.1) sha256=3b16652e59df1ac7108451c163342876181d9b57753fe367557f948d75b50df9
+  cedar_policy (0.12.1-aarch64-linux-gnu) sha256=6646b4c7a346f795b2f99a6e583d99eb5973c29f0049b941e68753fbf57b5f29
+  cedar_policy (0.12.1-aarch64-linux-musl) sha256=faedf195a700da23f5fb51a7b15c8ac66330852389d30023f39495400f72f9be
+  cedar_policy (0.12.1-arm64-darwin) sha256=3c93cb13bae7e23bc6dae305187ac900b758477db4116cba9e945730b7411708
+  cedar_policy (0.12.1-x86_64-darwin) sha256=803a3dc91f8c0697a0c92a53e0859ca0ef04118a09db6c5b416b162da5b1ba5f
+  cedar_policy (0.12.1-x86_64-linux-gnu) sha256=9e70247c1412abbe68a7289d388219307d68bf6d44af3bd46afa0071d3501686
+  cedar_policy (0.12.1-x86_64-linux-musl) sha256=98c6447f60f8bd364b86e957e3d6b374a07e36e24c855ac4d0ef6d6f56ada782
   diff-lcs (1.6.2) sha256=9ae0d2cba7d4df3075fe8cd8602a8604993efc0dfa934cff568969efb1909962
   dogwood_policy (0.1.0)
   json (3.2.0) sha256=4a4e222a9ee6ffb296ab3171b6b39d85fec83afc4e7b57eee17edf68c74aec87

@@ -298,7 +298,7 @@ RSpec.describe DogwoodPolicy::Authorizer do
       request = CedarPolicy::Request.new(principal, CedarPolicy::EntityUid.new("Action", "view"), resource, context)
       cedar = CedarPolicy::Authorizer.new.authorize(request, CedarPolicy::PolicySet.new(policy), entities)
 
-      expect(cedar.decision).to eq(CedarPolicy::Decision::ALLOW)
+      expect(cedar.decision).to eq(:allow)
       expect(authorizer.authorize(event)).to have_attributes(allowed?: true, determining_rules: [0])
     end
 
