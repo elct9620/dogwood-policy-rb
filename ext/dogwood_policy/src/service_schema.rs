@@ -1,6 +1,6 @@
 use dogwood_ops::{dogwood_language::ServiceSchema, providers::parse_declarations, OpError};
 use magnus::{
-    function,
+    function, method,
     scan_args::{get_kwargs, scan_args},
     Error, Module, Object, RHash, RModule, Ruby, Value,
 };
@@ -22,24 +22,29 @@ pub struct ServiceSources {
 impl ServiceSources {
     /// Builds the schema as `dogwood-ops` builds it for every operation, with the provider
     /// declarations read as the bindings read them: a `scriptFile` they cannot resolve is an
-    /// error here rather than a deny on every later decision.
-    fn build(&self) -> Result<ServiceSchema, OpError> {
+    /// error here rather than a deny on every later decision. Also returns the warnings the
+    /// declarations raise, which the builder would drop.
+    fn build(&self) -> Result<(ServiceSchema, Vec<String>), OpError> {
         if self.event_schema.is_none() && self.providers.is_none() && self.macros.is_none() {
-            return Ok(ServiceSchema::defaults());
+            return Ok((ServiceSchema::defaults(), Vec::new()));
         }
 
         let mut builder = ServiceSchema::builder();
+        let mut warnings = Vec::new();
         if let Some(source) = &self.event_schema {
             builder = builder.event_schema_str(source);
         }
         if let Some(json) = &self.providers {
-            builder = builder.providers(parse_declarations(json)?);
+            let declarations = parse_declarations(json)?;
+            warnings = declarations.warnings();
+            builder = builder.providers(declarations);
         }
         if let Some(source) = &self.macros {
             builder = builder.macros_str(source);
         }
         builder
             .build()
+            .map(|schema| (schema, warnings))
             .map_err(|e| OpError::from_diagnostic(&e, None))
     }
 }
@@ -49,6 +54,7 @@ impl ServiceSources {
 pub struct RServiceSchema {
     pub schema: ServiceSchema,
     pub sources: ServiceSources,
+    warnings: Vec<String>,
 }
 
 impl RServiceSchema {
@@ -72,14 +78,25 @@ impl RServiceSchema {
         };
 
         without_gvl(ruby, || sources.build())?
-            .map(|schema| RServiceSchema { schema, sources })
+            .map(|(schema, warnings)| RServiceSchema {
+                schema,
+                sources,
+                warnings,
+            })
             .map_err(|e| error::raise(ruby, &SERVICE_SCHEMA_ERROR, &e))
+    }
+
+    /// What the provider declarations accept but likely do not mean, such as a `paramType`
+    /// Dogwood does not know and reads as `String`.
+    fn warnings(&self) -> Vec<String> {
+        self.warnings.clone()
     }
 }
 
 pub fn init(ruby: &Ruby, module: &RModule) -> Result<(), Error> {
     let class = module.define_class("ServiceSchema", ruby.class_object())?;
     class.define_singleton_method("new", function!(RServiceSchema::new, -1))?;
+    class.define_method("warnings", method!(RServiceSchema::warnings, 0))?;
 
     Ok(())
 }

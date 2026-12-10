@@ -48,6 +48,8 @@ parsed = DogwoodPolicy::ParsedPolicySet.new(policy, service)
 policies = parsed.lower(DogwoodPolicy::PolicySchema.new(schema))
 ```
 
+`ServiceSchema#warnings` lists what the provider declarations accept but likely do not mean, such as a `paramType` Dogwood does not know and reads as `String`.
+
 `ParsedPolicySet` parses and expands the macros, which needs no action schema; `#policy_count` and `#policies` summarize each policy's temporal clauses and the providers it calls. `#lower` returns a `LoweredPolicySet`, which validates and authorizes.
 
 ### Validator

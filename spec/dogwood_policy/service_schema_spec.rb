@@ -29,4 +29,25 @@ RSpec.describe DogwoodPolicy::ServiceSchema do
     expect { described_class.new(providers: JSON.generate(providers)) }
       .to raise_error(DogwoodPolicy::ServiceSchemaError, /Inline the file's contents/)
   end
+
+  describe "#warnings" do
+    def providers(param_type)
+      JSON.generate(availableProviders: {
+                      "Risk::Score": {
+                        argumentTypes: [{ paramType: param_type }], outputType: { paramType: "bool" },
+                        implementation: { kind: "rhai", script: "fn evaluate(user) { true }" }
+                      }
+                    })
+    end
+
+    it "reports a paramType Dogwood does not know and reads as String" do
+      expect(described_class.new(providers: providers("decimel")).warnings)
+        .to contain_exactly(a_string_including("argumentTypes[0]", "unknown paramType `decimel`"))
+    end
+
+    it "is empty for declarations that use only known types, or none" do
+      expect([described_class.new(providers: providers("string")), described_class.new].map(&:warnings))
+        .to eq([[], []])
+    end
+  end
 end
