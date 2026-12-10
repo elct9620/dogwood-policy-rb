@@ -117,7 +117,7 @@ CHECKSUMS
   cedar_policy (0.10.1-x86_64-linux-gnu) sha256=3f383f85402b1d65dc888ae9be3a553109c35563a16013720725bd0e5e246733
   cedar_policy (0.10.1-x86_64-linux-musl) sha256=e1e88410adab809c8d826029224eaf44acca250cc30eb521dff6cf24047d6ecf
   diff-lcs (1.6.2) sha256=9ae0d2cba7d4df3075fe8cd8602a8604993efc0dfa934cff568969efb1909962
-  dogwood_policy (0.0.0)
+  dogwood_policy (0.1.0)
   json (3.2.0) sha256=4a4e222a9ee6ffb296ab3171b6b39d85fec83afc4e7b57eee17edf68c74aec87
   language_server-protocol (3.17.0.6) sha256=5ef2c0c138f8267e1bc631d3328347d354f96724b0af22f2c79516120443b7f0
   lint_roller (1.1.0) sha256=2c0c845b632a7d172cb849cc90c1bce937a28c5c8ccccb50dfd46a485003cc87
