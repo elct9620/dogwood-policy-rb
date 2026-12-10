@@ -22,6 +22,8 @@ Run `bin/setup` once after clone; it points git hooks to `.githooks/`.
 | The public Ruby API | Usage in `README.md` |
 | A roadmap item is done | Roadmap checkbox in `README.md` |
 | The Rust toolchain | `rust-toolchain.toml` only; the workflows read it |
+| The `dogwood-ops` version | The corpus submodule to the matching `v1.x.y` tag; then `rake corpus:failure_list` |
+| A binding capability lands | `rake corpus:failure_list`; it drops the checks that now pass |
 | The gem version | Nothing by hand; release-please sets it from commit messages |
 
 ## Index
@@ -32,6 +34,7 @@ Run `bin/setup` once after clone; it points git hooks to `.githooks/`.
 | `lib/dogwood_policy.rb` | Load order of Ruby classes and the native extension |
 | `/Users/elct9620/Workspace/Ruby/cedar_policy/AGENTS.md` | The binding conventions this gem follows |
 | `spec/dogwood_policy/authorizer_spec.rb` | The behavior the binding promises, by example |
+| `spec/fixtures/dogwood_corpus_failure_list.yml` | Which upstream corpus checks the binding cannot pass yet, and why |
 | `rakelib/native.rake` | How cross-platform native gems are built |
 | `.github/workflows/` | The CI gate and the release pipeline |
 | `.claude/hooks/` | Checks that run on each edit and at each turn end |

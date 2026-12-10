@@ -1,0 +1,3 @@
+[submodule "spec/fixtures/dogwood"]
+	path = spec/fixtures/dogwood
+	url = https://github.com/dogwood-policy/dogwood.git

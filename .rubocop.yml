@@ -13,3 +13,10 @@ Style/StringLiteralsInInterpolation:
 Metrics/BlockLength:
   Exclude:
     - 'spec/**/*'
+
+# A corpus check compares its `actual` with its `expected` value, which may be a boolean.
+Naming/PredicateMethod:
+  AllowedMethods:
+    - call
+    - expected
+    - actual

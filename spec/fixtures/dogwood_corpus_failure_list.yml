@@ -1,0 +1,4 @@
+# Checks of the Dogwood corpus this binding cannot pass yet.
+# Each group names the missing capability; its checks run as pending.
+# Run `rake corpus:failure_list` to drop checks that pass and to add
+# new failures to "untriaged". Move each new failure to its cause.
