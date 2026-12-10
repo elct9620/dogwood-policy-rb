@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0](https://github.com/elct9620/dogwood-policy-rb/compare/v0.2.0...v0.3.0) (2026-12-10)
+
+
+### Features
+
+* explain a parsed policy set in semi-English ([ee97d1f](https://github.com/elct9620/dogwood-policy-rb/commit/ee97d1fa56c5536625f516d62f41d47ab23182a9))
+* report provider declaration warnings ([43f3409](https://github.com/elct9620/dogwood-policy-rb/commit/43f34096e68dbb94462d2c469c7c50fbcda9a5a2))
+
+
+### Performance Improvements
+
+* keep the GVL for calls that take microseconds ([6ef45f5](https://github.com/elct9620/dogwood-policy-rb/commit/6ef45f5fe74cf6d46e44fd71de7cc663d8a82055))
+
 ## [0.2.0](https://github.com/elct9620/dogwood-policy-rb/compare/v0.1.0...v0.2.0) (2026-12-10)
 
 
