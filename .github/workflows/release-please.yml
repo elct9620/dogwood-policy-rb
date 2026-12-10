@@ -26,8 +26,9 @@ jobs:
     uses: ./.github/workflows/release.yml
     secrets: inherit
 
-  # Release Please bumps ext/dogwood_policy/Cargo.toml but not the crate's entry in Cargo.lock.
-  sync-cargo-lock:
+  # Release Please bumps the gem's version but not its entries in Gemfile.lock's CHECKSUMS and
+  # in Cargo.lock, and a stale entry fails the frozen bundle install of the release.
+  sync-lockfiles:
     needs: release-please
     if: ${{ needs.release-please.outputs.pr }}
     runs-on: ubuntu-latest
@@ -37,6 +38,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
+      - uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
+        with:
+          ruby-version: '3.4'
+      - run: bundle lock
       - uses: ./.github/actions/setup-rust
       - run: cargo update -p dogwood_policy
       # Committed through the API, so GitHub signs it like the rest of the release PR.
@@ -48,8 +53,11 @@ jobs:
             const fs = require('fs');
             const { execSync } = require('child_process');
 
-            if (execSync('git status --porcelain -- Cargo.lock').toString() === '') {
-              core.info('Cargo.lock already matches the release version.');
+            const lockfiles = ['Gemfile.lock', 'Cargo.lock'].filter(
+              (path) => execSync(`git status --porcelain -- ${path}`).toString() !== '',
+            );
+            if (lockfiles.length === 0) {
+              core.info('The lockfiles already match the release version.');
               return;
             }
 
@@ -62,10 +70,10 @@ jobs:
                   repositoryNameWithOwner: context.payload.repository.full_name,
                   branchName: process.env.BRANCH_NAME,
                 },
-                message: { headline: 'chore: sync Cargo.lock with the release version' },
+                message: { headline: 'chore: sync the lockfiles with the release version' },
                 expectedHeadOid: execSync('git rev-parse HEAD').toString().trim(),
                 fileChanges: {
-                  additions: [{ path: 'Cargo.lock', contents: fs.readFileSync('Cargo.lock').toString('base64') }],
+                  additions: lockfiles.map((path) => ({ path, contents: fs.readFileSync(path).toString('base64') })),
                 },
               },
             });
