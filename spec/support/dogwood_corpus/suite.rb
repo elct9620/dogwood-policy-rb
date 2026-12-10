@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 module DogwoodCorpus
-  # The checks of the corpus groups that need no event trace. Each group is lowered with the
+  # The checks the upstream harnesses make of the corpus groups: which policy sets validate and
+  # which are rejected, and the verdicts each trace replays to. Each group is lowered with the
   # service schema its upstream harness uses: the defaults for pure Cedar, the request and
   # response event schema for the others.
   class Suite
@@ -10,6 +11,9 @@ module DogwoodCorpus
     HANDWRITTEN = "passing/cedar_only/corpus_handwritten"
     EXPECTED_FAILURES = "expected_failures/corpus"
     PROVIDER_ONLY = "passing/provider_only"
+    TEMPORAL_ONLY = "passing/temporal_only"
+    MACROS = "passing/macros/corpus"
+    MIXED = "passing/mixed/corpus"
 
     def initialize(source: Directory.new(ROOT))
       raise "#{ROOT} is empty; run `git submodule update --init`" unless source.exist?("README.md")
@@ -20,7 +24,7 @@ module DogwoodCorpus
     def each(&)
       return enum_for(:each) unless block_given?
 
-      [*handwritten, *expected_failures, *provider_only].each(&)
+      [*handwritten, *expected_failures, *provider_only, *replays].each(&)
     end
 
     private
@@ -53,6 +57,17 @@ module DogwoodCorpus
       cases("#{PROVIDER_ONLY}/corpus", shared_schema: shared_schema, event_schema: event_schema)
         .reject(&:skip_validation?)
         .map { |kase| ValidationCheck.new(kase) }
+    end
+
+    # Each trace replays to the verdicts the case expects.
+    def replays
+      [*cases("#{TEMPORAL_ONLY}/corpus", shared_schema: @source.read("#{TEMPORAL_ONLY}/shared_schema.cedarschema"),
+                                         event_schema: event_schema),
+       *cases(MACROS, shared_schema: "", event_schema: event_schema),
+       *cases(MIXED, shared_schema: "", event_schema: event_schema),
+       *cases("#{PROVIDER_ONLY}/corpus", shared_schema: @source.read("#{PROVIDER_ONLY}/shared_schema.cedarschema"),
+                                         event_schema: event_schema)]
+        .flat_map { |kase| kase.traces.map { |trace| ReplayCheck.new(kase, trace) } }
     end
   end
 end

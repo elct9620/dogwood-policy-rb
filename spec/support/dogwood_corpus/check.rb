@@ -39,4 +39,13 @@ module DogwoodCorpus
     def expected = kase.expected_error.strip
     def actual = kase.rejection.to_s.strip
   end
+
+  # Replaying the trace decides each event as the case expects.
+  ReplayCheck = Data.define(:kase, :trace) do
+    include Check
+
+    def description = "replays #{trace}"
+    def expected = kase.expected_verdicts(trace)
+    def actual = kase.replay(trace)
+  end
 end
