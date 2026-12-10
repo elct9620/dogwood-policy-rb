@@ -58,4 +58,95 @@ RSpec.describe DogwoodPolicy::LoweredPolicySet do
       end
     end
   end
+
+  describe "as Cedar" do
+    let(:schema) do
+      <<~SCHEMA
+        entity User;
+        entity Image { owner: User };
+        type ViewInput = { ip: String };
+        action view appliesTo { principal: [User], resource: [Image], context: { input: ViewInput } };
+        action edit appliesTo { principal: [User], resource: [Image], context: { input: ViewInput } };
+      SCHEMA
+    end
+
+    context "with policies Cedar decides on its own" do
+      let(:policy) do
+        'permit(principal, action == Action::"view", resource) ' \
+          'when { resource.owner == principal && context.input.ip == "127.0.0.1" };'
+      end
+      let(:principal) { CedarPolicy::EntityUid.new("User", "1") }
+      let(:resource) { CedarPolicy::EntityUid.new("Image", "1") }
+      let(:entities) { CedarPolicy::Entities.new([{ uid: resource, attrs: { owner: principal } }]) }
+
+      def decide_in_cedar(ip)
+        request = CedarPolicy::Request.new(principal, CedarPolicy::EntityUid.new("Action", "view"), resource,
+                                           CedarPolicy::Context.new(input: { ip: ip }))
+        CedarPolicy::Authorizer.new.authorize(request, CedarPolicy::PolicySet.new(policies.cedar_policies), entities)
+                               .decision
+      end
+
+      def decide_in_dogwood(ip)
+        context = { input: { ip: ip } }
+        DogwoodPolicy::Authorizer.new(policies).authorize(
+          action: "Action::view", timestamp: 0, principal: principal, resource: resource, entities: entities,
+          context: context, logged: context
+        ).verdict
+      end
+
+      it "writes them self-contained, with nothing hoisted" do
+        expect(policies).to have_attributes(self_contained?: true, temporal_fields: [], provider_fields: [],
+                                            decision_kinds: ["request"])
+      end
+
+      it "writes policies cedar_policy decides as Dogwood does" do
+        expect(%w[127.0.0.1 10.0.0.1].map { |ip| decide_in_cedar(ip) })
+          .to eq(%w[127.0.0.1 10.0.0.1].map { |ip| decide_in_dogwood(ip) }).and eq(%i[allow deny])
+      end
+
+      it "writes a schema cedar_policy validates the policies against" do
+        result = CedarPolicy::Validator.new(CedarPolicy::Schema.new(policies.cedar_schema))
+                                       .validate(CedarPolicy::PolicySet.new(policies.cedar_policies))
+
+        expect(result).to be_passed
+      end
+    end
+
+    context "with a temporal condition" do
+      let(:policy) do
+        'permit(principal, action == Action::"edit", resource) ' \
+          'when temporal { formerly within 1h Action::"view"::request{} };'
+      end
+
+      it "hoists the condition into a context field only Dogwood can compute" do
+        id = policies.temporal_fields.map(&:id).first
+
+        expect(policies).to have_attributes(self_contained?: false, temporal_fields: [have_attributes(id: String)])
+        expect(policies.cedar_policies).to include("context.#{id}")
+        expect(policies.cedar_schema).to include(id)
+        expect(JSON.parse(policies.cedar_schema_json).to_s).to include(id)
+      end
+    end
+
+    context "with a provider call" do
+      subject(:policies) { lower(policy, schema, providers: JSON.generate(providers)) }
+
+      let(:providers) do
+        { availableProviders: {
+          "Net::Trusted": { argumentTypes: [{ paramType: "string" }], outputType: { paramType: "bool" },
+                            implementation: { kind: "rhai", script: "fn evaluate(ip) { true }" } }
+        } }
+      end
+      let(:policy) do
+        'permit(principal, action == Action::"view", resource) when guardrails { Net::Trusted(context.input.ip) };'
+      end
+
+      it "hoists the call into a context field only Dogwood can compute" do
+        id = policies.provider_fields.map(&:id).first
+
+        expect(policies).to have_attributes(self_contained?: false, provider_fields: [have_attributes(id: String)])
+        expect(policies.cedar_policies).to include("context.providers.#{id}")
+      end
+    end
+  end
 end

@@ -127,6 +127,20 @@ report.rejected                # => [], history events the event schema rejects
 
 Each of `#verdicts` is a `DogwoodPolicy::TimepointVerdict` with the methods of an `AuthorizerDecision` but `#allowed?`, plus `#position`, the event's place in the trace. Each of `#rejected` is a `DogwoodPolicy::RejectedEvent` with its `#position`, `#timestamp` and `#reason`. A trace that does not parse raises `DogwoodPolicy::TraceError`.
 
+### Cedar
+
+A `LoweredPolicySet` writes itself as Cedar, for cedar_policy or any Cedar policy store: `#cedar_policies` as policy text, and `#cedar_schema` and `#cedar_schema_json` as the action schema with the fields lowering hoisted.
+
+```ruby
+policies.cedar_policies
+# => permit(principal, action == Drupe::Action::"Read", resource) when { context.policy_0__temporal_0 };
+policies.self_contained?               # => false
+policies.temporal_fields.map(&:id)     # => ["policy_0__temporal_0"]
+policies.decision_kinds                # => ["request"]
+```
+
+A policy with a `temporal` or `guardrails` clause is not self-contained: Cedar reads the clause's value from `context.<id>`, a `TemporalField`, or `context.providers.<id>`, a `ProviderField`, which only Dogwood computes from the history or the provider. Cedar decides such a policy on its own only when each decision is given those values.
+
 ### Threads
 
 Each call into Dogwood releases the GVL, so other threads keep running while it builds, validates or decides. An `Authorizer` can be shared across threads: their calls take turns, and their events join one history in that order, so one `Authorizer` per session is usually what you want. `Thread#kill` and `Timeout` wait for the call to finish, so an event they interrupt is still in the history.
@@ -150,6 +164,8 @@ Dogwood supports Cedar policies, and its event generalizes a Cedar `Request`: th
 | `Response#decision` | `AuthorizerDecision#verdict` |
 | `Diagnostics#reason`, the policy IDs | `#determining_rules`, the indices of the rules in the policy source |
 | `Diagnostics#errors`, `AuthorizationError`s | `#errors`, their messages |
+
+The other way, `LoweredPolicySet#cedar_policies` and `#cedar_schema` give the Cedar a self-contained policy set lowers to, for `CedarPolicy::PolicySet.new` and `CedarPolicy::Schema.new`.
 
 Dogwood reads the context as `context.<group>.<name>`, so a schema that declares the context flat, such as `context: { ip: String }`, moves its fields into a group, and the policy reads them through it:
 
@@ -187,7 +203,7 @@ The logged record must log the fields the action's signature requires; an event 
 
 * [x] Live authorization with temporal history
 * [x] Check and validate policies against the schemas
-* [ ] Lower policies to Cedar
+* [x] Lower policies to Cedar
 * [x] Replay a trace
 * [ ] Explain policies
 * [ ] Check action schemas, event schemas and provider declarations
