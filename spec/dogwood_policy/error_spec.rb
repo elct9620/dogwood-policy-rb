@@ -2,7 +2,10 @@
 
 RSpec.describe DogwoodPolicy::Error do
   it "is the one StandardError every raised error of Dogwood inherits" do
-    expect([DogwoodPolicy::AuthorizerError, DogwoodPolicy::EventError]).to all(be < described_class)
+    errors = [DogwoodPolicy::ServiceSchemaError, DogwoodPolicy::PolicySchemaError, DogwoodPolicy::PolicySetError,
+              DogwoodPolicy::AuthorizerError, DogwoodPolicy::EventError]
+
+    expect(errors).to all(be < described_class)
     expect(described_class).to be < StandardError
   end
 

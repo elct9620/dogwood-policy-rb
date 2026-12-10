@@ -1,16 +1,14 @@
 use std::cell::RefCell;
 
 use dogwood_ops::{LiveAuthorizer, OpError};
-use magnus::{
-    function, method,
-    scan_args::{get_kwargs, scan_args},
-    Error, Module, Object, RHash, RModule, Ruby, Value,
-};
+use magnus::{function, method, Error, Module, Object, RModule, Ruby};
 
 use crate::{
     authorizer_decision::RAuthorizerDecision,
     error::{self, AUTHORIZER_ERROR, EVENT_ERROR},
     event::EventWrapper,
+    lowered_policy_set::RLoweredPolicySet,
+    utils::on_core_stack,
 };
 
 /// One ordered event history: each event it authorizes joins the history later decisions see.
@@ -18,28 +16,16 @@ use crate::{
 pub struct RAuthorizer(RefCell<LiveAuthorizer>);
 
 impl RAuthorizer {
-    fn new(ruby: &Ruby, args: &[Value]) -> Result<Self, Error> {
-        let args = scan_args::<(String, String), (), (), (), RHash, ()>(args)?;
-        let (policy, schema) = args.required;
-        type Optional = (
-            Option<Option<String>>,
-            Option<Option<String>>,
-            Option<Option<String>>,
-        );
-        let kwargs = get_kwargs::<_, (), Optional, ()>(
-            args.keywords,
-            &[],
-            &["event_schema", "providers", "macros"],
-        )?;
-        let (event_schema, providers, macros) = kwargs.optional;
-
+    /// Builds from the sources the lowered set keeps, as `LiveAuthorizer` builds only from sources.
+    fn new(ruby: &Ruby, policies: &RLoweredPolicySet) -> Result<Self, Error> {
+        let service = policies.service.clone();
         on_core_stack(|| {
             LiveAuthorizer::new(
-                &policy,
-                &schema,
-                event_schema.flatten(),
-                providers.flatten(),
-                macros.flatten(),
+                &policies.source,
+                &policies.schema,
+                service.event_schema,
+                service.providers,
+                service.macros,
             )
         })
         .map(|inner| RAuthorizer(RefCell::new(inner)))
@@ -100,20 +86,9 @@ impl RAuthorizer {
     }
 }
 
-/// Runs Dogwood where Cedar can measure the stack it has left. Cedar denies a decision when
-/// `stacker` reads too little stack, and that reading is wrong on musl's main thread, which
-/// reports only its mapped part, and inside a Ruby Fiber, whose stack is not the thread's. When
-/// the reading is short, `f` runs on a fresh stack of a known size; `f` must not call Ruby, whose
-/// GC does not scan that stack.
-fn on_core_stack<T>(f: impl FnOnce() -> T) -> T {
-    const RED_ZONE: usize = 1024 * 1024;
-    const STACK_SIZE: usize = 8 * 1024 * 1024;
-    stacker::maybe_grow(RED_ZONE, STACK_SIZE, f)
-}
-
 pub fn init(ruby: &Ruby, module: &RModule) -> Result<(), Error> {
     let class = module.define_class("Authorizer", ruby.class_object())?;
-    class.define_singleton_method("new", function!(RAuthorizer::new, -1))?;
+    class.define_singleton_method("new", function!(RAuthorizer::new, 1))?;
     class.define_method("authorize", method!(RAuthorizer::authorize, 1))?;
     class.define_method("reset", method!(RAuthorizer::reset, 0))?;
     class.define_method("decision_count", method!(RAuthorizer::decision_count, 0))?;

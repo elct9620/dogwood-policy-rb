@@ -18,7 +18,7 @@ static LABEL: Lazy<RClass> = Lazy::new(|ruby| {
         .unwrap()
 });
 
-/// `dogwood_ops::Diagnostic` as an error serializes it, the only public view of its fields.
+/// `dogwood_ops::Diagnostic` as it serializes, alone or as the finding of an error.
 #[derive(Deserialize)]
 pub struct Diagnostic {
     severity: String,
@@ -38,6 +38,15 @@ pub struct Label {
     start: usize,
     len: usize,
     message: Option<String>,
+}
+
+impl TryFrom<&dogwood_ops::Diagnostic> for Diagnostic {
+    type Error = serde_json::Error;
+
+    /// A finding Dogwood reports rather than raises, such as one of a validation.
+    fn try_from(diagnostic: &dogwood_ops::Diagnostic) -> Result<Self, Self::Error> {
+        serde_json::to_value(diagnostic).and_then(Diagnostic::deserialize)
+    }
 }
 
 impl TryFrom<&OpError> for Diagnostic {

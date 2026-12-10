@@ -20,9 +20,9 @@ If bundler is not being used to manage dependencies, install the gem by executin
 > [!WARNING]
 > This gem is still under development and the API may change in the future.
 
-### Authorizer
+### Policies
 
-An `Authorizer` holds the policies, the schema, and one ordered history of events. Each event it authorizes joins the history that later decisions see.
+A Dogwood schema has two halves. A `ServiceSchema` holds what a service fixes once: the event schema, the provider declarations and the macro library, each Dogwood's default when omitted. A `PolicySchema` holds the Cedar action schema, which a policy set lowers against.
 
 ```ruby
 schema = <<~SCHEMA
@@ -43,10 +43,33 @@ policy = <<~POLICY
   };
 POLICY
 
-authorizer = DogwoodPolicy::Authorizer.new(policy, schema)
+service = DogwoodPolicy::ServiceSchema.new # event_schema:, providers:, macros: as strings
+parsed = DogwoodPolicy::ParsedPolicySet.new(policy, service)
+policies = parsed.lower(DogwoodPolicy::PolicySchema.new(schema))
 ```
 
-`event_schema:`, `providers:` and `macros:` take the optional Dogwood sources as strings. A source that does not build raises `DogwoodPolicy::AuthorizerError`.
+`ParsedPolicySet` parses and expands the macros, which needs no action schema; `#policy_count` and `#policies` summarize each policy's temporal clauses and the providers it calls. `#lower` returns a `LoweredPolicySet`, which validates and authorizes.
+
+### Validator
+
+Validate the policies before authorizing with them: lowering does not type-check them, so a type error, such as comparing a `Long` with a `String`, shows only here and not as an error of a decision.
+
+```ruby
+result = DogwoodPolicy::Validator.new.validate(policies)
+result.passed?                  # => true
+result.passed_without_warnings? # => true
+result.errors                   # => [], each a DogwoodPolicy::Diagnostic
+```
+
+The validator takes no schema: the schema it checks against travels with the lowered policies. A warning does not fail the validation.
+
+### Authorizer
+
+An `Authorizer` holds the lowered policies and one ordered history of events. Each event it authorizes joins the history that later decisions see.
+
+```ruby
+authorizer = DogwoodPolicy::Authorizer.new(policies)
+```
 
 ### Events
 
@@ -71,7 +94,7 @@ authorizer.authorize(event("Read", 7200)).allowed?          # => false, the logi
 
 `entities:` takes `{ uid:, attrs:, parents: }` or `{ type:, id:, attrs:, parents: }`. A `BigDecimal` becomes a Cedar `decimal`, and a cedar_policy value its Cedar JSON.
 
-An event Dogwood rejects raises `DogwoodPolicy::EventError` and stays out of the history. Both raised errors inherit `DogwoodPolicy::Error` and carry Dogwood's finding in `#diagnostic`, a `DogwoodPolicy::Diagnostic` with its `severity`, `message`, `code`, `help`, source `labels`, `spanned` and `related` findings. Like Ruby's `KeyError`, an error takes its finding when built: `DogwoodPolicy::EventError.new(message, diagnostic:)`.
+An event Dogwood rejects raises `DogwoodPolicy::EventError` and stays out of the history. A schema or policy set that does not build raises `DogwoodPolicy::ServiceSchemaError`, `PolicySchemaError` or `PolicySetError`, and an authorizer that does not, `AuthorizerError`. Every raised error inherits `DogwoodPolicy::Error` and carries Dogwood's finding in `#diagnostic`, a `DogwoodPolicy::Diagnostic` with its `severity`, `message`, `code`, `help`, source `labels`, `spanned` and `related` findings. Like Ruby's `KeyError`, an error takes its finding when built: `DogwoodPolicy::EventError.new(message, diagnostic:)`.
 
 ### AuthorizerDecision
 
@@ -96,7 +119,8 @@ Dogwood supports Cedar policies, and its event generalizes a Cedar `Request`: th
 
 | cedar_policy | In Dogwood |
 |---|---|
-| `PolicySet`, `Schema` | Their Cedar source, as strings, to `Authorizer.new` |
+| `PolicySet`, `Schema` | Their Cedar source, to `ParsedPolicySet.new` and `PolicySchema.new` |
+| `Validator#validate`, `ValidationResult` | `Validator#validate` of the lowered policies, a `ValidationResult` of `Diagnostic`s |
 | `Request` | The event: its principal, resource and context become `principal:`, `resource:` and `context:` |
 | The action's `EntityUid` | `action:` as it is, or as its fully qualified id, such as `"Action::view"`, not the Cedar literal `Action::"view"` |
 | `EntityUid`, `Entity`, `Entities` | As they are, in `principal:`, `resource:` and `entities:` |
@@ -126,7 +150,9 @@ resource = CedarPolicy::EntityUid.new("Image", "1")
 entities = CedarPolicy::Entities.new([{ uid: resource, attrs: { owner: principal } }])
 context = CedarPolicy::Context.new(input: { ip: "127.0.0.1" })
 
-authorizer = DogwoodPolicy::Authorizer.new(policy, schema)
+policies = DogwoodPolicy::ParsedPolicySet.new(policy, DogwoodPolicy::ServiceSchema.new)
+                                       .lower(DogwoodPolicy::PolicySchema.new(schema))
+authorizer = DogwoodPolicy::Authorizer.new(policies)
 authorizer.authorize(
   action: "Action::view", timestamp: Time.now.to_i,
   principal: principal, resource: resource, entities: entities,
@@ -139,7 +165,7 @@ The logged record must log the fields the action's signature requires; an event 
 ## Roadmap
 
 * [x] Live authorization with temporal history
-* [ ] Check and validate policies against the schemas
+* [x] Check and validate policies against the schemas
 * [ ] Lower policies to Cedar
 * [ ] Replay a trace
 * [ ] Explain policies

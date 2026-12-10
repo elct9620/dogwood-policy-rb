@@ -5,7 +5,7 @@ use magnus::{
 
 use crate::DOGWOOD_POLICY;
 
-use diagnostic::Diagnostic;
+pub use diagnostic::Diagnostic;
 
 mod diagnostic;
 
@@ -20,6 +20,27 @@ pub static ERROR: Lazy<ExceptionClass> = Lazy::new(|ruby| {
 pub static AUTHORIZER_ERROR: Lazy<ExceptionClass> = Lazy::new(|ruby| {
     ruby.get_inner(&DOGWOOD_POLICY)
         .define_error("AuthorizerError", ruby.get_inner(&ERROR))
+        .unwrap()
+});
+
+/// A `ServiceSchema` that cannot be built from its event schema, provider declarations and macros.
+pub static SERVICE_SCHEMA_ERROR: Lazy<ExceptionClass> = Lazy::new(|ruby| {
+    ruby.get_inner(&DOGWOOD_POLICY)
+        .define_error("ServiceSchemaError", ruby.get_inner(&ERROR))
+        .unwrap()
+});
+
+/// A `PolicySchema` that cannot be built from its Cedar action schema.
+pub static POLICY_SCHEMA_ERROR: Lazy<ExceptionClass> = Lazy::new(|ruby| {
+    ruby.get_inner(&DOGWOOD_POLICY)
+        .define_error("PolicySchemaError", ruby.get_inner(&ERROR))
+        .unwrap()
+});
+
+/// A policy set that cannot be parsed from its source, or lowered against its schemas.
+pub static POLICY_SET_ERROR: Lazy<ExceptionClass> = Lazy::new(|ruby| {
+    ruby.get_inner(&DOGWOOD_POLICY)
+        .define_error("PolicySetError", ruby.get_inner(&ERROR))
         .unwrap()
 });
 
@@ -48,6 +69,9 @@ fn build(ruby: &Ruby, class: &Lazy<ExceptionClass>, error: &OpError) -> Result<E
 pub fn init(ruby: &Ruby) -> Result<(), Error> {
     diagnostic::init(ruby)?;
     Lazy::force(&ERROR, ruby);
+    Lazy::force(&SERVICE_SCHEMA_ERROR, ruby);
+    Lazy::force(&POLICY_SCHEMA_ERROR, ruby);
+    Lazy::force(&POLICY_SET_ERROR, ruby);
     Lazy::force(&AUTHORIZER_ERROR, ruby);
     Lazy::force(&EVENT_ERROR, ruby);
 

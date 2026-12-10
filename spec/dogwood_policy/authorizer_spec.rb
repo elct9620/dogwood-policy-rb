@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 RSpec.describe DogwoodPolicy::Authorizer do
-  subject(:authorizer) { described_class.new(policy, schema) }
+  subject(:authorizer) { described_class.new(lower(policy, schema)) }
 
   let(:schema) do
     <<~SCHEMA
@@ -91,7 +91,7 @@ RSpec.describe DogwoodPolicy::Authorizer do
 
     it "restores a history by authorizing its stored events again in order" do
       stored = [event("Login", 0, kind: "response")]
-      restored = described_class.new(policy, schema)
+      restored = described_class.new(lower(policy, schema))
       stored.each { |past| restored.authorize(past) }
 
       expect(restored.authorize(event("Read", 10))).to be_allowed
@@ -325,17 +325,20 @@ RSpec.describe DogwoodPolicy::Authorizer do
   end
 
   describe ".new" do
-    it "raises AuthorizerError with the diagnostic of a policy that does not parse" do
-      expect { described_class.new("permit(", schema) }.to raise_error(DogwoodPolicy::AuthorizerError) do |error|
-        expect(error.diagnostic).to have_attributes(severity: :error, message: error.message)
-        expect(error.diagnostic.labels).to contain_exactly(have_attributes(start: Integer, len: Integer))
-      end
-    end
+    it "builds with the service schema the policies were lowered against" do
+      macros = <<~MACROS
+        def temporal logged_in(?w) {
+          formerly within ?w Drupe::Action::"Login"::response{ input.user: context.input.user }
+        };
+      MACROS
+      policies = lower(
+        'permit (principal, action == Drupe::Action::"Read", resource) when temporal { logged_in(1h) };',
+        schema, macros: macros
+      )
+      authorizer = described_class.new(policies)
+      authorizer.authorize(event("Login", 0, kind: "response"))
 
-    it "takes the event schema, providers, and macros as keywords" do
-      authorizer = described_class.new(policy, schema, event_schema: nil, providers: nil, macros: nil)
-
-      expect(authorizer.decision_kinds).to eq(["request"])
+      expect(authorizer.authorize(event("Read", 10))).to have_attributes(allowed?: true)
     end
   end
 

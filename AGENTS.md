@@ -11,7 +11,7 @@ It gives Ruby applications live authorization with temporal conditions, as cedar
 |---|---|
 | Behavior | Follow upstream `dogwood-ops` and the official Python and WASM bindings; never decide semantics locally; users keep the event history |
 | Ruby API | Follow cedar_policy conventions; errors name the object not built and inherit `DogwoodPolicy::Error` |
-| Inputs | Accept cedar_policy objects by `#to_hash` or `#as_json` only; no dependency on that gem; policies and schemas are strings |
+| Inputs | Accept cedar_policy objects by `#to_hash` or `#as_json` only; no dependency on that gem; policies and schemas are objects built from their source strings, as upstream's are |
 | Workflow | `/coding:write` implements; `/coding:inspect` reviews; run `rake compile` after a Rust change |
 | Commits | Commit on `main`, no pull requests; push or publish only with user approval |
 

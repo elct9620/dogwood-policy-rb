@@ -5,7 +5,13 @@ mod authorizer_decision;
 mod error;
 mod event;
 mod json;
+mod lowered_policy_set;
+mod parsed_policy_set;
+mod policy_schema;
+mod service_schema;
 mod utils;
+mod validation_result;
+mod validator;
 mod verdict;
 
 static DOGWOOD_POLICY: Lazy<RModule> =
@@ -19,6 +25,12 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     json::init(ruby)?;
     verdict::init(ruby)?;
     authorizer_decision::init(ruby)?;
+    service_schema::init(ruby, &module)?;
+    policy_schema::init(ruby, &module)?;
+    parsed_policy_set::init(ruby, &module)?;
+    lowered_policy_set::init(ruby, &module)?;
+    validation_result::init(ruby, &module)?;
+    validator::init(ruby, &module)?;
     authorizer::init(ruby, &module)?;
 
     Ok(())
