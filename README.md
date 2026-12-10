@@ -108,7 +108,7 @@ An event Dogwood rejects raises `DogwoodPolicy::EventError` and stays out of the
 
 ### History
 
-The history lives in memory. To keep it across processes, store the events you authorize and authorize them again, in order, on a new `Authorizer`. `#reset` forgets the history, and `#decision_count`, `#last_timestamp`, `#actions`, `#event_kinds` and `#decision_kinds` describe it.
+The history lives in memory and keeps every event, so it grows for as long as the `Authorizer` lives. To keep it across processes, or to bound it, store the events you authorize and authorize them again, in order, on a new `Authorizer`; only those your temporal conditions can still look back to are needed. `#reset` forgets the history, and `#decision_count`, `#last_timestamp`, `#actions`, `#event_kinds` and `#decision_kinds` describe it.
 
 ### Threads
 
