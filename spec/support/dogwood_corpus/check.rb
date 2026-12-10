@@ -48,4 +48,13 @@ module DogwoodCorpus
     def expected = kase.expected_verdicts(trace)
     def actual = kase.replay(trace)
   end
+
+  # The policy set explains as its explain.out reads, compared as upstream compares them.
+  ExplainCheck = Data.define(:kase) do
+    include Check
+
+    def description = "explains"
+    def expected = kase.expected_explanation.rstrip
+    def actual = kase.explanation.rstrip
+  end
 end

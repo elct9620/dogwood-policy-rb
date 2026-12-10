@@ -225,7 +225,7 @@ The logged record must log the fields the action's signature requires; an event 
 * [x] Lower policies to Cedar
 * [x] Replay a trace
 * [x] Explain policies
-* [ ] Check action schemas, event schemas and provider declarations
+* [ ] Check an action schema on its own, before lowering
 * [ ] Generate a Cedar action schema from an MCP `tools/list` manifest
 
 ## Development
