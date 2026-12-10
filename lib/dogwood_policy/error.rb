@@ -27,4 +27,7 @@ module DogwoodPolicy
 
   # An event that is neither decided nor recorded in the history.
   class EventError < Error; end
+
+  # A trace that cannot be replayed, such as one whose text does not parse.
+  class TraceError < Error; end
 end

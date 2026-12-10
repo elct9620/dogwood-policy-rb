@@ -110,6 +110,23 @@ An event Dogwood rejects raises `DogwoodPolicy::EventError` and stays out of the
 
 The history lives in memory and keeps every event, so it grows for as long as the `Authorizer` lives. To keep it across processes, or to bound it, store the events you authorize and authorize them again, in order, on a new `Authorizer`; only those your temporal conditions can still look back to are needed. `#reset` forgets the history, and `#decision_count`, `#last_timestamp`, `#actions`, `#event_kinds` and `#decision_kinds` describe it.
 
+### Replay
+
+`LoweredPolicySet#replay` drives a trace in Dogwood's `.log` text, one event per line, through a fresh authorizer and decides each event as an `Authorizer` would.
+
+```ruby
+trace = <<~LOG
+  @5 scope(principal: Drupe::OAuthUser::"alice", resource: Drupe::Gateway::"gw1") request_context(input: { user: "alice" }) Drupe::Action::"Login"::response(callerPrincipal: Drupe::OAuthUser::"alice", callerResource: Drupe::Gateway::"gw1", input: { user: "alice" })
+  @10 scope(principal: Drupe::OAuthUser::"alice", resource: Drupe::Gateway::"gw1") request_context(input: { user: "alice" }) Drupe::Action::"Read"::request(callerPrincipal: Drupe::OAuthUser::"alice", callerResource: Drupe::Gateway::"gw1", input: { user: "alice" })
+LOG
+
+report = policies.replay(trace)
+report.verdicts.map(&:verdict) # => [:allow], the response is history only
+report.rejected                # => [], history events the event schema rejects
+```
+
+Each of `#verdicts` is a `DogwoodPolicy::TimepointVerdict` with the methods of an `AuthorizerDecision` but `#allowed?`, plus `#position`, the event's place in the trace. Each of `#rejected` is a `DogwoodPolicy::RejectedEvent` with its `#position`, `#timestamp` and `#reason`. A trace that does not parse raises `DogwoodPolicy::TraceError`.
+
 ### Threads
 
 Each call into Dogwood releases the GVL, so other threads keep running while it builds, validates or decides. An `Authorizer` can be shared across threads: their calls take turns, and their events join one history in that order, so one `Authorizer` per session is usually what you want. `Thread#kill` and `Timeout` wait for the call to finish, so an event they interrupt is still in the history.
@@ -171,7 +188,7 @@ The logged record must log the fields the action's signature requires; an event 
 * [x] Live authorization with temporal history
 * [x] Check and validate policies against the schemas
 * [ ] Lower policies to Cedar
-* [ ] Replay a trace
+* [x] Replay a trace
 * [ ] Explain policies
 * [ ] Check action schemas, event schemas and provider declarations
 * [ ] Generate a Cedar action schema from an MCP `tools/list` manifest

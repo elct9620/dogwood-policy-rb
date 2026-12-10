@@ -6,6 +6,8 @@ require "json"
 require_relative "dogwood_policy/version"
 require_relative "dogwood_policy/error"
 require_relative "dogwood_policy/diagnostic"
+require_relative "dogwood_policy/timepoint_verdict"
+require_relative "dogwood_policy/rejected_event"
 require_relative "dogwood_policy/json_serializable"
 
 begin

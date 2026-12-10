@@ -16,12 +16,8 @@ impl RAuthorizerDecision {
         self.0.timestamp
     }
 
-    /// `:allow` or `:deny`, as Dogwood writes a verdict.
     fn verdict(ruby: &Ruby, rb_self: &Self) -> Symbol {
-        match rb_self.0.verdict {
-            Verdict::Allow => ruby.to_symbol("allow"),
-            Verdict::Deny => ruby.to_symbol("deny"),
-        }
+        verdict_symbol(ruby, &rb_self.0.verdict)
     }
 
     fn is_allowed(&self) -> bool {
@@ -34,6 +30,14 @@ impl RAuthorizerDecision {
 
     fn errors(&self) -> Vec<String> {
         self.0.errors.clone()
+    }
+}
+
+/// `:allow` or `:deny`, as Dogwood writes a verdict.
+pub fn verdict_symbol(ruby: &Ruby, verdict: &Verdict) -> Symbol {
+    match verdict {
+        Verdict::Allow => ruby.to_symbol("allow"),
+        Verdict::Deny => ruby.to_symbol("deny"),
     }
 }
 

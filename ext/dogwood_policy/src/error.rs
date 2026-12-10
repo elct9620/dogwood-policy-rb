@@ -34,6 +34,12 @@ pub static POLICY_SET_ERROR: Lazy<ExceptionClass> = Lazy::new(|ruby| {
         .unwrap()
 });
 
+pub static TRACE_ERROR: Lazy<ExceptionClass> = Lazy::new(|ruby| {
+    ruby.get_inner(&DOGWOOD_POLICY)
+        .const_get("TraceError")
+        .unwrap()
+});
+
 pub static EVENT_ERROR: Lazy<ExceptionClass> = Lazy::new(|ruby| {
     ruby.get_inner(&DOGWOOD_POLICY)
         .const_get("EventError")
