@@ -1,0 +1,12 @@
+# Changelog
+
+## 0.1.0 (2026-12-10)
+
+
+### Features
+
+* authorize events with temporal history ([90f4f57](https://github.com/elct9620/dogwood-policy-rb/commit/90f4f57eaa2809b2b25ffb46e93c3486243214ee))
+* build and validate policy sets from Dogwood's schema objects ([f3682ad](https://github.com/elct9620/dogwood-policy-rb/commit/f3682ad431ed4c802f89b74e099fa0a7f0274c22))
+* release the GVL while Dogwood runs ([b6ab7b9](https://github.com/elct9620/dogwood-policy-rb/commit/b6ab7b9485e893c4cff4a2bee4b97d5f118af0aa))
+* take the action of an event as a Cedar entity reference ([23fc3a7](https://github.com/elct9620/dogwood-policy-rb/commit/23fc3a7d59df1f8c48bf7206baee1f36d02d2ffb))
+* tell an AuthorizerDecision's verdict as :allow or :deny ([d5490d9](https://github.com/elct9620/dogwood-policy-rb/commit/d5490d9e7a158a920721d11fa2050510b5ab38bc))
