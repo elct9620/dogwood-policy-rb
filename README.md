@@ -115,7 +115,7 @@ The history lives in memory. To keep it across processes, store the events you a
 Each call into Dogwood releases the GVL, so other threads keep running while it builds, validates or decides. An `Authorizer` can be shared across threads: their calls take turns, and their events join one history in that order, so one `Authorizer` per session is usually what you want. `Thread#kill` and `Timeout` wait for the call to finish, so an event they interrupt is still in the history.
 
 > [!NOTE]
-> Cedar measures the stack it has left and denies a decision when too little remains. Inside a Ruby `Fiber` and on the main thread of musl, the gem moves evaluation to a stack Cedar can measure. In a `Fiber` started from another `Thread`, Cedar may misjudge the stack and crash on a policy nested hundreds of levels deep.
+> Cedar measures the stack it has left and denies a decision when too little remains. Inside a Ruby `Fiber` and on the main thread of musl, the gem moves evaluation to a stack Cedar can measure. In a `Fiber` started from another `Thread`, Cedar can misjudge the stack, but Dogwood caps how deep a policy, a schema type and an event value may nest, so a decision stays within what that stack holds.
 
 ### From cedar_policy
 
