@@ -3,7 +3,7 @@ use magnus::{function, Error, Module, Object, RModule, Ruby};
 
 use crate::{
     error::{self, POLICY_SCHEMA_ERROR},
-    utils::without_gvl,
+    utils::on_core_stack,
 };
 
 /// The action-schema half of a Dogwood schema: a Cedar schema, which a policy set lowers against.
@@ -17,12 +17,10 @@ impl RPolicySchema {
     /// Reads the schema as Dogwood does, which checks most of it only when a policy set lowers
     /// against it.
     fn new(ruby: &Ruby, source: String) -> Result<Self, Error> {
-        without_gvl(ruby, || {
-            PolicySchema::from_cedarschema_str(&source)
-                .map_err(|e| OpError::from_diagnostic(&e, source.clone()))
-        })?
-        .map(|schema| RPolicySchema { schema, source })
-        .map_err(|e| error::raise(ruby, &POLICY_SCHEMA_ERROR, &e))
+        on_core_stack(|| PolicySchema::from_cedarschema_str(&source))
+            .map_err(|e| OpError::from_diagnostic(&e, source.clone()))
+            .map(|schema| RPolicySchema { schema, source })
+            .map_err(|e| error::raise(ruby, &POLICY_SCHEMA_ERROR, &e))
     }
 }
 

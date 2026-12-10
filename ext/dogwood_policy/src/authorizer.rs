@@ -8,12 +8,13 @@ use crate::{
     error::{self, AUTHORIZER_ERROR, EVENT_ERROR},
     event::EventWrapper,
     lowered_policy_set::RLoweredPolicySet,
-    utils::without_gvl,
+    utils::{on_core_stack, without_gvl},
 };
 
 /// One ordered event history: each event it authorizes joins the history later decisions see.
 /// Calls from several threads are serialized on a lock, as the official Python binding does:
-/// the engine is `Send` but not `Sync`.
+/// the engine is `Send` but not `Sync`. A decision is short, so it keeps the GVL: no thread
+/// waits on the lock while another holds the GVL.
 #[magnus::wrap(class = "DogwoodPolicy::Authorizer")]
 pub struct RAuthorizer(Mutex<LiveAuthorizer>);
 
@@ -34,26 +35,21 @@ impl RAuthorizer {
         .map_err(|e| error::raise(ruby, &AUTHORIZER_ERROR, &e))
     }
 
-    /// Runs `f` on the engine under the lock, taken with the GVL released so a waiting thread
-    /// never holds it. A lock poisoned by an earlier panic fails closed: the history may be
-    /// half updated, so every later call raises instead of deciding from it.
-    fn with<T: Send>(
-        &self,
-        ruby: &Ruby,
-        f: impl FnOnce(&mut LiveAuthorizer) -> T + Send,
-    ) -> Result<T, Error> {
-        without_gvl(ruby, || {
-            self.0.lock().map(|mut inner| f(&mut inner)).map_err(|_| ())
-        })?
-        .map_err(|()| {
-            error::raise(
-                ruby,
-                &AUTHORIZER_ERROR,
-                &OpError::message(
-                    "this authorizer is unusable: an earlier call panicked mid-decision",
-                ),
-            )
-        })
+    /// Runs `f` on the engine under the lock. A lock poisoned by an earlier panic fails closed:
+    /// the history may be half updated, so every later call raises instead of deciding from it.
+    fn with<T>(&self, ruby: &Ruby, f: impl FnOnce(&mut LiveAuthorizer) -> T) -> Result<T, Error> {
+        self.0
+            .lock()
+            .map(|mut inner| on_core_stack(|| f(&mut inner)))
+            .map_err(|_| {
+                error::raise(
+                    ruby,
+                    &AUTHORIZER_ERROR,
+                    &OpError::message(
+                        "this authorizer is unusable: an earlier call panicked mid-decision",
+                    ),
+                )
+            })
     }
 
     /// Decides a decision event, or records a history-only one and answers `nil`.

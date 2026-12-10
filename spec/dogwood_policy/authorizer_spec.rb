@@ -387,6 +387,19 @@ RSpec.describe DogwoodPolicy::Authorizer do
       expect(authorizer.decision_count).to eq(400)
     end
 
+    it "decides without waiting for a busy thread to yield" do
+      ticks = 0
+      busy = Thread.new { loop { ticks += 1 } }
+      Thread.pass until ticks.positive?
+
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      20.times { |timestamp| authorizer.authorize(event("Read", timestamp)) }
+      elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+      busy.kill
+
+      expect(elapsed).to be < 1
+    end
+
     let(:large) { lower(([policy] * 500).join("\n"), schema) }
 
     it "lets other threads run while Dogwood works" do

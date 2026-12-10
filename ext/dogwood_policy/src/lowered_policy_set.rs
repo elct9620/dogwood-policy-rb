@@ -8,7 +8,7 @@ use crate::{
     error::{self, POLICY_SET_ERROR, TRACE_ERROR},
     replay_report::RReplayReport,
     service_schema::ServiceSources,
-    utils::{new_diagnostic, without_gvl},
+    utils::{new_diagnostic, on_core_stack, without_gvl},
     DOGWOOD_POLICY,
 };
 
@@ -55,19 +55,19 @@ impl RLoweredPolicySet {
     }
 
     /// The lowered policies as Cedar policy text.
-    fn cedar_policies(ruby: &Ruby, rb_self: &Self) -> Result<String, Error> {
-        without_gvl(ruby, || rb_self.lowered.as_cedar().to_string())
+    fn cedar_policies(&self) -> String {
+        on_core_stack(|| self.lowered.as_cedar().to_string())
     }
 
     /// The action schema augmented with the fields lowering hoisted, as `.cedarschema` text.
     fn cedar_schema(ruby: &Ruby, rb_self: &Self) -> Result<String, Error> {
-        without_gvl(ruby, || rb_self.lowered.cedar_schema_str())?
+        on_core_stack(|| rb_self.lowered.cedar_schema_str())
             .map_err(|e| rb_self.schema_error(ruby, &e))
     }
 
     /// The augmented schema in Cedar's JSON schema form, as JSON text.
     fn cedar_schema_json(ruby: &Ruby, rb_self: &Self) -> Result<String, Error> {
-        without_gvl(ruby, || rb_self.lowered.cedar_schema_json())?
+        on_core_stack(|| rb_self.lowered.cedar_schema_json())
             .map_err(|e| rb_self.schema_error(ruby, &e))
     }
 
