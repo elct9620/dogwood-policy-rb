@@ -2,8 +2,7 @@ use dogwood_ops::{dogwood_language::Validator, error::project, ValidateReport};
 use magnus::{function, method, Error, Module, Object, RModule, Ruby};
 
 use crate::{
-    lowered_policy_set::RLoweredPolicySet, utils::on_core_stack,
-    validation_result::RValidationResult,
+    lowered_policy_set::RLoweredPolicySet, utils::without_gvl, validation_result::RValidationResult,
 };
 
 /// Type-checks a lowered policy set. It takes no schema: the schema it checks against, the
@@ -17,14 +16,18 @@ impl RValidator {
     }
 
     /// Reports every finding, as `dogwood-ops` reports a validation.
-    fn validate(&self, policies: &RLoweredPolicySet) -> RValidationResult {
-        let result = on_core_stack(|| self.0.validate(&policies.lowered));
-        RValidationResult::from(ValidateReport {
+    fn validate(
+        ruby: &Ruby,
+        rb_self: &Self,
+        policies: &RLoweredPolicySet,
+    ) -> Result<RValidationResult, Error> {
+        let result = without_gvl(ruby, || rb_self.0.validate(&policies.lowered))?;
+        Ok(RValidationResult::from(ValidateReport {
             passed: result.validation_passed(),
             passed_without_warnings: result.validation_passed_without_warnings(),
             errors: result.validation_errors().map(|e| project(e)).collect(),
             warnings: result.validation_warnings().map(|w| project(w)).collect(),
-        })
+        }))
     }
 }
 

@@ -7,7 +7,7 @@ use magnus::{
 
 use crate::{
     error::{self, SERVICE_SCHEMA_ERROR},
-    utils::on_core_stack,
+    utils::without_gvl,
 };
 
 /// The sources a service fixes once for every policy set: the event schema, the provider
@@ -71,7 +71,7 @@ impl RServiceSchema {
             macros: macros.flatten(),
         };
 
-        on_core_stack(|| sources.build())
+        without_gvl(ruby, || sources.build())?
             .map(|schema| RServiceSchema { schema, sources })
             .map_err(|e| error::raise(ruby, &SERVICE_SCHEMA_ERROR, &e))
     }

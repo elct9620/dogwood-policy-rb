@@ -6,7 +6,7 @@ use crate::{
     lowered_policy_set::RLoweredPolicySet,
     policy_schema::RPolicySchema,
     service_schema::{RServiceSchema, ServiceSources},
-    utils::on_core_stack,
+    utils::without_gvl,
 };
 
 /// A Dogwood policy set parsed and macro-expanded against a service schema, before any action
@@ -21,10 +21,10 @@ pub struct RParsedPolicySet {
 
 impl RParsedPolicySet {
     fn new(ruby: &Ruby, source: String, service: &RServiceSchema) -> Result<Self, Error> {
-        on_core_stack(|| {
+        without_gvl(ruby, || {
             ParsedPolicySet::parse(&source, &service.schema)
                 .map_err(|e| OpError::from_diagnostic(&e, source.clone()))
-        })
+        })?
         .map(|parsed| RParsedPolicySet {
             parsed,
             source,
@@ -56,12 +56,12 @@ impl RParsedPolicySet {
         rb_self: &Self,
         schema: &RPolicySchema,
     ) -> Result<RLoweredPolicySet, Error> {
-        on_core_stack(|| {
+        without_gvl(ruby, || {
             rb_self
                 .parsed
                 .lower(&schema.schema)
                 .map_err(|e| OpError::from_diagnostic(&e, rb_self.source.clone()))
-        })
+        })?
         .map(|lowered| RLoweredPolicySet {
             lowered,
             source: rb_self.source.clone(),

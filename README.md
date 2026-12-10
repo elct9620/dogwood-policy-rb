@@ -110,6 +110,10 @@ An event Dogwood rejects raises `DogwoodPolicy::EventError` and stays out of the
 
 The history lives in memory. To keep it across processes, store the events you authorize and authorize them again, in order, on a new `Authorizer`. `#reset` forgets the history, and `#decision_count`, `#last_timestamp`, `#actions`, `#event_kinds` and `#decision_kinds` describe it.
 
+### Threads
+
+Each call into Dogwood releases the GVL, so other threads keep running while it builds, validates or decides. An `Authorizer` can be shared across threads: their calls take turns, and their events join one history in that order, so one `Authorizer` per session is usually what you want. `Thread#kill` and `Timeout` wait for the call to finish, so an event they interrupt is still in the history.
+
 > [!NOTE]
 > Cedar measures the stack it has left and denies a decision when too little remains. Inside a Ruby `Fiber` and on the main thread of musl, the gem moves evaluation to a stack Cedar can measure. In a `Fiber` started from another `Thread`, Cedar may misjudge the stack and crash on a policy nested hundreds of levels deep.
 

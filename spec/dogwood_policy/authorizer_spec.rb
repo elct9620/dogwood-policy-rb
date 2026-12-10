@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "timeout"
+
 RSpec.describe DogwoodPolicy::Authorizer do
   subject(:authorizer) { described_class.new(lower(policy, schema)) }
 
@@ -359,6 +361,54 @@ RSpec.describe DogwoodPolicy::Authorizer do
 
       expect(authorizer).to have_attributes(decision_count: 0, last_timestamp: nil)
       expect(authorizer.authorize(event("Read", 10))).not_to be_allowed
+    end
+  end
+
+  describe "across threads" do
+    def session(authorizer)
+      first = authorizer.authorize(event("Read", 0))
+      authorizer.authorize(event("Login", 1, kind: "response"))
+      [first, *(2..50).map { |timestamp| authorizer.authorize(event("Read", timestamp)) }].map(&:verdict)
+    end
+
+    it "decides each instance by its own history, as one thread does" do
+      lowered = lower(policy, schema)
+      expected = session(described_class.new(lowered))
+
+      sessions = Array.new(8) { Thread.new { session(described_class.new(lowered)) } }.map(&:value)
+
+      expect(sessions).to all(eq(expected))
+    end
+
+    it "keeps every event of an instance the threads share" do
+      threads = Array.new(4) { Thread.new { 100.times { authorizer.authorize(event("Read", 0)) } } }
+      threads.each(&:join)
+
+      expect(authorizer.decision_count).to eq(400)
+    end
+
+    let(:large) { lower(([policy] * 500).join("\n"), schema) }
+
+    it "lets other threads run while Dogwood works" do
+      lowered = large
+      ticks = 0
+      ticker = Thread.new { loop { ticks += 1 } }
+      Thread.pass until ticks.positive?
+
+      progress = Array.new(5) do
+        before = ticks
+        described_class.new(lowered)
+        ticks - before
+      end
+      ticker.kill
+
+      expect(progress).to all(be_positive)
+    end
+
+    it "raises a Timeout that expires while Dogwood works once the call returns" do
+      lowered = large
+
+      expect { Timeout.timeout(0.001) { described_class.new(lowered) } }.to raise_error(Timeout::Error)
     end
   end
 end

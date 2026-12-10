@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::sync::Mutex;
 
 use dogwood_ops::{LiveAuthorizer, OpError};
 use magnus::{function, method, Error, Module, Object, RModule, Ruby};
@@ -8,18 +8,20 @@ use crate::{
     error::{self, AUTHORIZER_ERROR, EVENT_ERROR},
     event::EventWrapper,
     lowered_policy_set::RLoweredPolicySet,
-    utils::on_core_stack,
+    utils::without_gvl,
 };
 
 /// One ordered event history: each event it authorizes joins the history later decisions see.
+/// Calls from several threads are serialized on a lock, as the official Python binding does:
+/// the engine is `Send` but not `Sync`.
 #[magnus::wrap(class = "DogwoodPolicy::Authorizer")]
-pub struct RAuthorizer(RefCell<LiveAuthorizer>);
+pub struct RAuthorizer(Mutex<LiveAuthorizer>);
 
 impl RAuthorizer {
     /// Builds from the sources the lowered set keeps, as `LiveAuthorizer` builds only from sources.
     fn new(ruby: &Ruby, policies: &RLoweredPolicySet) -> Result<Self, Error> {
         let service = policies.service.clone();
-        on_core_stack(|| {
+        without_gvl(ruby, || {
             LiveAuthorizer::new(
                 &policies.source,
                 &policies.schema,
@@ -27,9 +29,31 @@ impl RAuthorizer {
                 service.providers,
                 service.macros,
             )
-        })
-        .map(|inner| RAuthorizer(RefCell::new(inner)))
+        })?
+        .map(|inner| RAuthorizer(Mutex::new(inner)))
         .map_err(|e| error::raise(ruby, &AUTHORIZER_ERROR, &e))
+    }
+
+    /// Runs `f` on the engine under the lock, taken with the GVL released so a waiting thread
+    /// never holds it. A lock poisoned by an earlier panic fails closed: the history may be
+    /// half updated, so every later call raises instead of deciding from it.
+    fn with<T: Send>(
+        &self,
+        ruby: &Ruby,
+        f: impl FnOnce(&mut LiveAuthorizer) -> T + Send,
+    ) -> Result<T, Error> {
+        without_gvl(ruby, || {
+            self.0.lock().map(|mut inner| f(&mut inner)).map_err(|_| ())
+        })?
+        .map_err(|()| {
+            error::raise(
+                ruby,
+                &AUTHORIZER_ERROR,
+                &OpError::message(
+                    "this authorizer is unusable: an earlier call panicked mid-decision",
+                ),
+            )
+        })
     }
 
     /// Decides a decision event, or records a history-only one and answers `nil`.
@@ -38,51 +62,50 @@ impl RAuthorizer {
         rb_self: &Self,
         event: EventWrapper,
     ) -> Result<Option<RAuthorizerDecision>, Error> {
-        on_core_stack(|| -> Result<_, OpError> {
-            let event = event.parse()?;
-            rb_self.0.borrow_mut().is_authorized(&event)
-        })
-        .map(|decision| decision.map(RAuthorizerDecision::from))
-        .map_err(|e| error::raise(ruby, &EVENT_ERROR, &e))
+        rb_self
+            .with(ruby, |inner| -> Result<_, OpError> {
+                inner.is_authorized(&event.parse()?)
+            })?
+            .map(|decision| decision.map(RAuthorizerDecision::from))
+            .map_err(|e| error::raise(ruby, &EVENT_ERROR, &e))
     }
 
     /// Forgets the history; the policies stay as they were built.
     fn reset(ruby: &Ruby, rb_self: &Self) -> Result<(), Error> {
         rb_self
-            .0
-            .borrow_mut()
-            .reset()
+            .with(ruby, |inner| inner.reset())?
             .map_err(|e| error::raise(ruby, &AUTHORIZER_ERROR, &e))
     }
 
-    fn decision_count(&self) -> usize {
-        self.0.borrow().decision_count()
+    fn decision_count(ruby: &Ruby, rb_self: &Self) -> Result<usize, Error> {
+        rb_self.with(ruby, |inner| inner.decision_count())
     }
 
-    fn decision_kinds(&self) -> Vec<String> {
-        self.0.borrow().decision_kinds()
+    fn decision_kinds(ruby: &Ruby, rb_self: &Self) -> Result<Vec<String>, Error> {
+        rb_self.with(ruby, |inner| inner.decision_kinds())
     }
 
-    fn event_kinds(&self) -> Vec<String> {
-        self.0.borrow().event_kinds()
+    fn event_kinds(ruby: &Ruby, rb_self: &Self) -> Result<Vec<String>, Error> {
+        rb_self.with(ruby, |inner| inner.event_kinds())
     }
 
-    fn actions(&self) -> Vec<String> {
-        self.0.borrow().actions()
+    fn actions(ruby: &Ruby, rb_self: &Self) -> Result<Vec<String>, Error> {
+        rb_self.with(ruby, |inner| inner.actions())
     }
 
-    fn last_timestamp(&self) -> Option<i64> {
-        self.0.borrow().last_timestamp()
+    fn last_timestamp(ruby: &Ruby, rb_self: &Self) -> Result<Option<i64>, Error> {
+        rb_self.with(ruby, |inner| inner.last_timestamp())
     }
 
     /// The size of the policies and the history, as the official bindings show them.
-    fn inspect(&self) -> String {
-        let inner = self.0.borrow();
-        format!(
-            "#<DogwoodPolicy::Authorizer actions={} decisions={}>",
-            inner.actions().len(),
-            inner.decision_count()
-        )
+    fn inspect(ruby: &Ruby, rb_self: &Self) -> Result<String, Error> {
+        rb_self.with(ruby, |inner| {
+            format!(
+                "#<DogwoodPolicy::Authorizer actions={} decisions={}>",
+                inner.actions().len(),
+                inner.decision_count()
+            )
+        })
     }
 }
 
