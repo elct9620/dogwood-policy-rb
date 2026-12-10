@@ -63,26 +63,70 @@ fn from_str(text: &str) -> Result<Json, OpError> {
         .map_err(|e| OpError::message(format!("invalid event: {e}")))
 }
 
-/// Dogwood's `EventInput`, whose entity references and entities may also take Cedar's shapes.
+/// A context or logged record: Dogwood reads its fields by group, as `<group>.<name>`.
+type Record = BTreeMap<String, BTreeMap<String, Json>>;
+
+/// Dogwood's `EventInput`, whose action, entity references and entities may also take Cedar's
+/// shapes.
 #[derive(Deserialize)]
 struct EventJson {
+    action: ActionJson,
+    #[serde(default = "default_kind")]
+    kind: String,
+    timestamp: i64,
     #[serde(default)]
     principal: Option<EntityUidJson>,
     #[serde(default)]
     resource: Option<EntityUidJson>,
     #[serde(default)]
+    logged: Record,
+    #[serde(default)]
+    context: Record,
+    #[serde(default)]
     entities: Vec<EntityJson>,
-    #[serde(flatten)]
-    input: EventInput,
+}
+
+/// The kind of an event that names none, as `dogwood_ops::live::default_kind` gives it.
+fn default_kind() -> String {
+    "request".to_string()
 }
 
 impl From<EventJson> for EventInput {
     fn from(event: EventJson) -> Self {
         EventInput {
+            action: event.action.into(),
+            kind: event.kind,
+            timestamp: event.timestamp,
             principal: event.principal.map(EntityRef::from),
             resource: event.resource.map(EntityRef::from),
+            logged: event.logged,
+            context: event.context,
             entities: event.entities.into_iter().map(EntityInput::from).collect(),
-            ..event.input
+        }
+    }
+}
+
+/// An action, by Dogwood's fully qualified id, or by Cedar's entity reference to it.
+#[derive(Deserialize)]
+#[serde(
+    untagged,
+    expecting = "an action, its fully qualified id such as `Ns::Action::Id` or its entity reference"
+)]
+enum ActionJson {
+    QualifiedId(String),
+    EntityUid(EntityUidJson),
+}
+
+impl From<ActionJson> for String {
+    /// The qualified id of an action is its namespace, `Ns::Action`, joined to its id, as Dogwood
+    /// keys the actions a schema declares; for a reference, its type and its id.
+    fn from(action: ActionJson) -> Self {
+        match action {
+            ActionJson::QualifiedId(id) => id,
+            ActionJson::EntityUid(uid) => {
+                let EntityRef { ty, id } = uid.into();
+                format!("{ty}::{id}")
+            }
         }
     }
 }

@@ -302,6 +302,17 @@ RSpec.describe DogwoodPolicy::Authorizer do
       expect(authorizer.authorize(event)).to have_attributes(allowed?: true, determining_rules: [0])
     end
 
+    it "takes the action as its cedar_policy EntityUid, as its fully qualified id" do
+      decision = authorizer.authorize(event(action: CedarPolicy::EntityUid.new("Action", "view")))
+
+      expect(decision).to have_attributes(allowed?: true, determining_rules: [0])
+    end
+
+    it "raises EventError for an action neither an id nor an entity reference" do
+      expect { authorizer.authorize(event(action: 1)) }
+        .to raise_error(DogwoodPolicy::EventError, /an action, its fully qualified id/)
+    end
+
     it "raises EventError for the action as a Cedar literal" do
       expect { authorizer.authorize(event(action: 'Action::"view"')) }
         .to raise_error(DogwoodPolicy::EventError, /fully qualified/)

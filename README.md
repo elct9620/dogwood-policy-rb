@@ -98,7 +98,7 @@ Dogwood supports Cedar policies, and its event generalizes a Cedar `Request`: th
 |---|---|
 | `PolicySet`, `Schema` | Their Cedar source, as strings, to `Authorizer.new` |
 | `Request` | The event: its principal, resource and context become `principal:`, `resource:` and `context:` |
-| The action's `EntityUid` | `action:` as its fully qualified id, such as `"Action::view"`, not the Cedar literal `Action::"view"` |
+| The action's `EntityUid` | `action:` as it is, or as its fully qualified id, such as `"Action::view"`, not the Cedar literal `Action::"view"` |
 | `EntityUid`, `Entity`, `Entities` | As they are, in `principal:`, `resource:` and `entities:` |
 | `Context` | `context:`, with its fields in groups, such as `input` |
 | — | `timestamp:`, `kind:`, and `logged:`, the record later events correlate on |
