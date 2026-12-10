@@ -69,7 +69,7 @@ authorizer.authorize(event("Read", 10)).allowed?            # => true
 authorizer.authorize(event("Read", 7200)).allowed?          # => false, the login is over an hour old
 ```
 
-`entities:` takes `CedarPolicy::Entities`, `{ uid:, attrs:, parents: }`, or `{ type:, id:, attrs:, parents: }`. A `BigDecimal` becomes a Cedar `decimal`, and a cedar_policy value its Cedar JSON.
+`entities:` takes `{ uid:, attrs:, parents: }` or `{ type:, id:, attrs:, parents: }`. A `BigDecimal` becomes a Cedar `decimal`, and a cedar_policy value its Cedar JSON.
 
 An event Dogwood rejects raises `DogwoodPolicy::EventError` and stays out of the history. Both raised errors inherit `DogwoodPolicy::Error` and carry Dogwood's finding in `#diagnostic`, a `DogwoodPolicy::Diagnostic` with its `severity`, `message`, `code`, `help`, source `labels`, `spanned` and `related` findings. Like Ruby's `KeyError`, an error takes its finding when built: `DogwoodPolicy::EventError.new(message, diagnostic:)`.
 
@@ -89,6 +89,52 @@ The history lives in memory. To keep it across processes, store the events you a
 
 > [!NOTE]
 > Cedar measures the stack it has left and denies a decision when too little remains. Inside a Ruby `Fiber` and on the main thread of musl, the gem moves evaluation to a stack Cedar can measure. In a `Fiber` started from another `Thread`, Cedar may misjudge the stack and crash on a policy nested hundreds of levels deep.
+
+### From cedar_policy
+
+Dogwood supports Cedar policies, and its event generalizes a Cedar `Request`: the same scope and context, plus when it happened and what later events correlate on. The cedar_policy objects carry over as follows.
+
+| cedar_policy | In Dogwood |
+|---|---|
+| `PolicySet`, `Schema` | Their Cedar source, as strings, to `Authorizer.new` |
+| `Request` | The event: its principal, resource and context become `principal:`, `resource:` and `context:` |
+| The action's `EntityUid` | `action:` as its fully qualified id, such as `"Action::view"`, not the Cedar literal `Action::"view"` |
+| `EntityUid`, `Entity`, `Entities` | As they are, in `principal:`, `resource:` and `entities:` |
+| `Context` | `context:`, with its fields in groups, such as `input` |
+| — | `timestamp:`, `kind:`, and `logged:`, the record later events correlate on |
+| `Response#decision` | `AuthorizerDecision#verdict` |
+| `Diagnostics#reason`, the policy IDs | `#determining_rules`, the indices of the rules in the policy source |
+| `Diagnostics#errors`, `AuthorizationError`s | `#errors`, their messages |
+
+Dogwood reads the context as `context.<group>.<name>`, so a schema that declares the context flat, such as `context: { ip: String }`, moves its fields into a group, and the policy reads them through it:
+
+```ruby
+schema = <<~SCHEMA
+  entity User;
+  entity Image { owner: User };
+  type ViewInput = { ip: String };
+  action view appliesTo { principal: [User], resource: [Image], context: { input: ViewInput } };
+SCHEMA
+
+policy = <<~POLICY
+  permit(principal, action == Action::"view", resource)
+  when { resource.owner == principal && context.input.ip == "127.0.0.1" };
+POLICY
+
+principal = CedarPolicy::EntityUid.new("User", "1")
+resource = CedarPolicy::EntityUid.new("Image", "1")
+entities = CedarPolicy::Entities.new([{ uid: resource, attrs: { owner: principal } }])
+context = CedarPolicy::Context.new(input: { ip: "127.0.0.1" })
+
+authorizer = DogwoodPolicy::Authorizer.new(policy, schema)
+authorizer.authorize(
+  action: "Action::view", timestamp: Time.now.to_i,
+  principal: principal, resource: resource, entities: entities,
+  context: context, logged: context
+).allowed? # => true
+```
+
+The logged record must log the fields the action's signature requires; an event that does not is denied, with the cause in `#errors`.
 
 ## Roadmap
 
