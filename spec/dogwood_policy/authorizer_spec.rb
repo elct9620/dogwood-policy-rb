@@ -567,6 +567,44 @@ RSpec.describe DogwoodPolicy::Authorizer do
     end
   end
 
+  # In a Fiber started from another Thread, Cedar cannot measure the stack left, so only Dogwood's
+  # caps on nesting keep a decision within the Fiber's stack: on glibc, the deepest of each takes
+  # 192 to 256 KiB of the 512 KiB a Fiber has. Should the caps rise, the first example below fails.
+  describe "at the deepest nesting Dogwood allows" do
+    def nested_type(depth) = (1..depth).reduce("Long") { |type, _| "{ a: #{type} }" }
+    def nested_record(depth) = (1..depth).reduce("1") { |record, _| "{ a: #{record} }" }
+    def nested_value(depth) = (1..depth).reduce(1) { |value, _| { a: value } }
+
+    let(:schema) do
+      <<~SCHEMA
+        entity User;
+        action "Go" appliesTo { principal: [User], resource: [User], context: { input: { r: #{nested_type(61)} } } };
+      SCHEMA
+    end
+    let(:policy) do
+      <<~POLICY
+        permit(principal, action, resource) when { #{nested_record(30)} == #{nested_record(30)} };
+        forbid(principal, action, resource) unless { context.input.r == context.input.r };
+      POLICY
+    end
+
+    it "rejects a policy record or a context type one level deeper" do
+      deeper_policy = "permit(principal, action, resource) when { #{nested_record(31)} == 1 };"
+      deeper_schema = schema.sub(nested_type(61), nested_type(62))
+
+      expect { lower(deeper_policy, schema) }.to raise_error(DogwoodPolicy::PolicySetError, /nested deeper/)
+      expect { lower(policy, deeper_schema) }.to raise_error(DogwoodPolicy::PolicySchemaError, /nested too deeply/)
+    end
+
+    it "decides in a Fiber of another Thread" do
+      value = nested_value(61)
+      event = { action: "Action::Go", timestamp: 0, principal: { type: "User", id: "a" },
+                resource: { type: "User", id: "b" }, logged: { input: { r: value } }, context: { input: { r: value } } }
+
+      expect(Thread.new { Fiber.new { authorizer.authorize(event) }.resume }.value).to be_allowed
+    end
+  end
+
   describe "across threads" do
     def session(authorizer)
       first = authorizer.authorize(event("Read", 0))
