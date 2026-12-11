@@ -26,11 +26,25 @@ module DogwoodPolicy
     # A Time is what answers is_a?(Time), as Rails' TimeWithZone does too; #to_time gives the plain
     # Time the refinement reads.
     CODER = JSON::Coder.new(max_nesting: MAX_NESTING) do |value, *|
-      cedar = defined?(CedarPolicy::JSONSerializable) && value.is_a?(CedarPolicy::JSONSerializable)
       next value.to_time.as_json if value.is_a?(Time)
 
-      cedar || value.is_a?(BigDecimal) ? value.as_json : value
+      cedar = defined?(CedarPolicy::JSONSerializable) && value.is_a?(CedarPolicy::JSONSerializable)
+      next cedar_policy_form(value) if cedar
+
+      value.is_a?(BigDecimal) ? value.as_json : value
     end
     private_constant :CODER
+
+    # cedar_policy's containers give their values by #to_hash or #to_ary, as its own binding reads
+    # them, so the values reach Dogwood in the forms above and nothing is copied; its value objects,
+    # such as EntityUid, give their own form by #as_json.
+    def self.cedar_policy_form(value)
+      case value
+      when CedarPolicy::Context, CedarPolicy::Entity then value.to_hash
+      when CedarPolicy::Entities then value.to_ary
+      else value.as_json
+      end
+    end
+    private_class_method :cedar_policy_form
   end
 end

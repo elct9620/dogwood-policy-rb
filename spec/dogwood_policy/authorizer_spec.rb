@@ -165,12 +165,12 @@ RSpec.describe DogwoodPolicy::Authorizer do
       POLICY
     end
 
-    def pay(amount)
+    def pay(amount, context: nil)
       input = { payee: CedarPolicy::EntityUid.new("User", "bob"), amount: amount }
       authorizer.authorize(
         action: "Action::Pay", timestamp: 0,
         principal: { type: "User", id: "alice" }, resource: { type: "User", id: "bob" },
-        logged: { input: input }, context: { input: input }
+        logged: { input: input }, context: context || { input: input }
       )
     end
 
@@ -180,6 +180,19 @@ RSpec.describe DogwoodPolicy::Authorizer do
 
     it "compares a BigDecimal by its value" do
       expect(pay(BigDecimal("10.5"))).not_to be_allowed
+    end
+
+    it "reads a cedar_policy Context by its values, as cedar_policy's own binding does" do
+      # cedar_policy writes a decimal by #as_json in Cedar's form, which Dogwood's event does not read
+      cedar_form = Class.new(CedarPolicy::Context) do
+        def as_json(*)
+          { "input" => { "payee" => { "__entity" => { "type" => "User", "id" => "bob" } },
+                         "amount" => { "__extn" => { "fn" => "decimal", "arg" => "9.99" } } } }
+        end
+      end
+      context = cedar_form.new(input: { payee: CedarPolicy::EntityUid.new("User", "bob"), amount: BigDecimal("9.99") })
+
+      expect(pay(BigDecimal("9.99"), context: context)).to be_allowed
     end
 
     it "raises for a value without a JSON form, as cedar_policy does" do
@@ -311,11 +324,16 @@ RSpec.describe DogwoodPolicy::Authorizer do
     let(:schema) do
       <<~SCHEMA
         entity Team;
-        entity User in [Team] = { dept: String };
+        entity User in [Team] = { dept: String, lead?: User };
         action "Read" appliesTo { principal: [User], resource: [User], context: {} };
       SCHEMA
     end
-    let(:policy) { 'permit(principal in Team::"eng", action, resource) when { principal.dept == "eng" };' }
+    let(:policy) do
+      <<~POLICY
+        permit(principal in Team::"eng", action, resource)
+        when { principal.dept == "eng" && (!(principal has lead) || principal.lead == principal) };
+      POLICY
+    end
 
     def read_with(entities)
       authorizer.authorize(
@@ -335,7 +353,8 @@ RSpec.describe DogwoodPolicy::Authorizer do
       entities = CedarPolicy::Entities.new([
                                              CedarPolicy::Entity.new(
                                                CedarPolicy::EntityUid.new("User", "alice"),
-                                               attrs: { dept: "eng" },
+                                               attrs: { dept: "eng",
+                                                        lead: CedarPolicy::EntityUid.new("User", "alice") },
                                                parents: [CedarPolicy::EntityUid.new("Team", "eng")]
                                              )
                                            ])
