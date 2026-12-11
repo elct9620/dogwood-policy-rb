@@ -468,7 +468,7 @@ dependencies = [
 
 [[package]]
 name = "dogwood_policy"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "dogwood-ops",
  "magnus",
