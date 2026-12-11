@@ -24,7 +24,7 @@ module DogwoodCorpus
     # line for each decision, with the event's place in the trace and whether it allowed.
     def replay(trace)
       lower.replay(@directory.read("#{trace}.log")).verdicts.map do |verdict|
-        "@#{verdict.timestamp} (time point #{verdict.position}): #{verdict.verdict == :allow}"
+        "@#{verdict.timestamp.to_i} (time point #{verdict.position}): #{verdict.verdict == :allow}"
       end
     end
 

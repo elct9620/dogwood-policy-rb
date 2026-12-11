@@ -15,10 +15,20 @@ module DogwoodPolicy
       # Dogwood's decimal, which Cedar compares by value
       def as_json(*) = { __decimal: to_s("F") }
     end
+
+    refine Time do
+      # Cedar's datetime, which reads milliseconds and an offset of Z or +hhmm, so the instant is
+      # written in UTC and a finer fraction is dropped
+      def as_json(*) = { __extn: { fn: "datetime", arg: getutc.strftime("%Y-%m-%dT%H:%M:%S.%LZ") } }
+    end
     using self
 
+    # A Time is what answers is_a?(Time), as Rails' TimeWithZone does too; #to_time gives the plain
+    # Time the refinement reads.
     CODER = JSON::Coder.new(max_nesting: MAX_NESTING) do |value, *|
       cedar = defined?(CedarPolicy::JSONSerializable) && value.is_a?(CedarPolicy::JSONSerializable)
+      next value.to_time.as_json if value.is_a?(Time)
+
       cedar || value.is_a?(BigDecimal) ? value.as_json : value
     end
     private_constant :CODER

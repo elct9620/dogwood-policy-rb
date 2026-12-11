@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "delegate"
+
 RSpec.describe DogwoodPolicy::Authorizer do
   subject(:authorizer) { described_class.new(lower(policy, schema)) }
 
@@ -61,7 +63,7 @@ RSpec.describe DogwoodPolicy::Authorizer do
       authorizer.authorize(event("Login", 5, kind: "response"))
       decision = authorizer.authorize(event("Read", 10))
 
-      expect(decision).to have_attributes(index: 1, timestamp: 10, determining_rules: [0], errors: [])
+      expect(decision).to have_attributes(index: 1, timestamp: Time.at(10), determining_rules: [0], errors: [])
     end
 
     it "shows the size of its policies and history" do
@@ -181,7 +183,82 @@ RSpec.describe DogwoodPolicy::Authorizer do
     end
 
     it "raises for a value without a JSON form, as cedar_policy does" do
-      expect { pay(Time.now) }.to raise_error(JSON::GeneratorError)
+      expect { pay(Object.new) }.to raise_error(JSON::GeneratorError)
+    end
+  end
+
+  describe "times" do
+    # A stand-in for Rails' ActiveSupport::TimeWithZone, which wraps a Time, answers is_a?(Time)
+    # and writes itself as a string by #as_json.
+    let(:zoned_time) do
+      Class.new(SimpleDelegator) do
+        def is_a?(klass) = klass == Time || super
+        def as_json(*) = __getobj__.iso8601
+      end
+    end
+
+    let(:schema) do
+      <<~SCHEMA
+        entity User;
+        action "Sign" appliesTo { principal: [User], resource: [User], context: { input: { at: datetime } } };
+      SCHEMA
+    end
+    let(:policy) do
+      <<~POLICY
+        permit(principal, action, resource)
+        when { context.input.at == datetime("2025-06-01T00:00:00.123Z") };
+      POLICY
+    end
+
+    def sign(at, timestamp: 0)
+      authorizer.authorize(
+        action: "Action::Sign", timestamp: timestamp,
+        principal: { type: "User", id: "alice" }, resource: { type: "User", id: "bob" },
+        logged: { input: { at: at } }, context: { input: { at: at } }
+      )
+    end
+
+    let(:at) { Time.utc(2025, 6, 1, 0, 0, Rational(123_456, 1_000_000)) }
+
+    it "reads a Time as a Cedar datetime, to the millisecond" do
+      expect(sign(at)).to be_allowed
+    end
+
+    it "reads a Time in another zone as the same instant" do
+      expect(sign(at.getlocal("+08:00"))).to be_allowed
+    end
+
+    it "reads what answers is_a?(Time), as Rails' TimeWithZone, as a Time" do
+      expect(sign(zoned_time.new(at))).to be_allowed
+    end
+
+    it "takes a Time as the timestamp, in the seconds Dogwood counts, the fraction dropped" do
+      expect(sign(at, timestamp: Time.at(10.9)).timestamp).to eq(Time.at(10))
+    end
+
+    it "takes what answers is_a?(Time) as the timestamp" do
+      expect(sign(at, timestamp: zoned_time.new(Time.at(10))).timestamp).to eq(Time.at(10))
+    end
+
+    it "takes a Time as the timestamp under a String key" do
+      event = { "action" => "Action::Sign", "timestamp" => Time.at(10),
+                "principal" => { "type" => "User", "id" => "alice" }, "resource" => { "type" => "User", "id" => "bob" },
+                "logged" => { "input" => { "at" => at } }, "context" => { "input" => { "at" => at } } }
+
+      expect(authorizer.authorize(event).timestamp).to eq(Time.at(10))
+    end
+
+    it "leaves the event it is given as it was" do
+      event = { action: "Action::Sign", timestamp: Time.at(10), principal: { type: "User", id: "alice" },
+                resource: { type: "User", id: "bob" }, logged: { input: { at: at } }, context: { input: { at: at } } }
+
+      expect { authorizer.authorize(event) }.not_to(change { event[:timestamp] })
+    end
+
+    it "gives each timestamp as a Time in UTC" do
+      sign(at, timestamp: 10)
+
+      expect([sign(at, timestamp: 11).timestamp, authorizer.last_timestamp]).to all(be_utc)
     end
   end
 
@@ -348,7 +425,7 @@ RSpec.describe DogwoodPolicy::Authorizer do
 
     it "tells what it has decided" do
       expect(authorizer).to have_attributes(
-        decision_count: 1, last_timestamp: 5,
+        decision_count: 1, last_timestamp: Time.at(5),
         actions: ["Drupe::Action::Login", "Drupe::Action::Read"],
         event_kinds: %w[error request response]
       )

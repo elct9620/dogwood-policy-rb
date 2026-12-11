@@ -4,7 +4,7 @@ use dogwood_ops::{
     bounds::{add_string, admit, check_json_text, EVENT_FRAMING_DEPTH, MAX_VALUE_DEPTH},
     EntityInput, EntityRef, EventInput, OpError,
 };
-use magnus::{value::ReprValue, Error, RHash, Ruby, TryConvert, Value};
+use magnus::{value::ReprValue, Error, IntoValue, RHash, Ruby, TryConvert, Value};
 use serde::Deserialize;
 use serde_json::Value as Json;
 
@@ -20,9 +20,30 @@ pub struct EventWrapper(String);
 impl TryConvert for EventWrapper {
     fn try_convert(value: Value) -> Result<Self, Error> {
         let ruby = Ruby::get_with(value);
-        let event = to_hash(&ruby, value, "EventInput")?;
+        let event = in_seconds(&ruby, to_hash(&ruby, value, "EventInput")?)?;
         json::dump(&ruby, event.as_value()).map(Self)
     }
+}
+
+/// The event with a `Time` timestamp written in the seconds Dogwood counts, the fraction dropped
+/// as `Time#to_i` drops it, and the given Hash left as it was. A `Time` is what answers
+/// `is_a?(Time)`, as Rails' `ActiveSupport::TimeWithZone` does too.
+fn in_seconds(ruby: &Ruby, event: RHash) -> Result<RHash, Error> {
+    for key in [
+        ruby.to_symbol("timestamp").into_value_with(ruby),
+        ruby.str_new("timestamp").into_value_with(ruby),
+    ] {
+        let Some(timestamp) = event.get(key) else {
+            continue;
+        };
+        if timestamp.funcall::<_, _, bool>("is_a?", (ruby.class_time(),))? {
+            let seconds: Value = timestamp.funcall("to_i", ())?;
+            let patch = ruby.hash_new();
+            patch.aset(key, seconds)?;
+            return event.funcall("merge", (patch,));
+        }
+    }
+    Ok(event)
 }
 
 /// A Hash, or a value Ruby converts to one implicitly by `#to_hash`; any other value raises

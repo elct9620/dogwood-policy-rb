@@ -31,9 +31,16 @@ RSpec.describe DogwoodPolicy::LoweredPolicySet do
       report = policies.replay(request(1000, '"a"'))
 
       expect(report.verdicts).to contain_exactly(
-        have_attributes(index: 0, position: 0, timestamp: 1000, verdict: :allow, determining_rules: [0], errors: [])
+        have_attributes(index: 0, position: 0, timestamp: Time.at(1000), verdict: :allow, determining_rules: [0],
+                        errors: [])
       )
       expect(report.rejected).to be_empty
+    end
+
+    it "gives each timestamp as a Time in UTC" do
+      report = policies.replay(request(1000, '"a"'))
+
+      expect(report.verdicts.map(&:timestamp)).to all(be_utc)
     end
 
     it "reports a history event the event schema rejects, which no decision sees" do
@@ -43,7 +50,8 @@ RSpec.describe DogwoodPolicy::LoweredPolicySet do
       report = policies.replay("#{request(1, '"a"')}\n#{bad}")
 
       expect(report.verdicts.map(&:verdict)).to eq([:allow])
-      expect(report.rejected).to contain_exactly(have_attributes(position: 1, timestamp: 2, reason: /document/))
+      expect(report.rejected).to contain_exactly(have_attributes(position: 1, timestamp: Time.at(2),
+                                                                 reason: /document/))
     end
 
     it "decides as it does on the main thread in another thread" do

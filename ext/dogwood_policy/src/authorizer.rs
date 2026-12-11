@@ -22,7 +22,7 @@ use crate::{
     error::{self, AUTHORIZER_ERROR, EVENT_ERROR},
     event::EventWrapper,
     lowered_policy_set::RLoweredPolicySet,
-    utils::on_core_stack,
+    utils::{on_core_stack, UtcTime},
 };
 
 // ─── event building ──────────────────────────────────────────────────
@@ -496,8 +496,8 @@ impl RAuthorizer {
     /// The timestamp of the most recent event observed, or `None`/`undefined` before
     /// the first (and after a [`reset`](Self::reset)). The next event's
     /// timestamp must be at least this.
-    fn last_timestamp(ruby: &Ruby, rb_self: &Self) -> Result<Option<i64>, Error> {
-        rb_self.with(ruby, |history| history.last_timestamp)
+    fn last_timestamp(ruby: &Ruby, rb_self: &Self) -> Result<Option<UtcTime>, Error> {
+        rb_self.with(ruby, |history| history.last_timestamp.map(UtcTime))
     }
 
     /// The size of the policies and the history, as the official bindings show them.

@@ -1,7 +1,7 @@
 use dogwood_ops::{AuthorizerDecision, Verdict};
 use magnus::{method, Error, Module, Ruby, Symbol};
 
-use crate::DOGWOOD_POLICY;
+use crate::{utils::UtcTime, DOGWOOD_POLICY};
 
 /// The decision for one event: the verdict, and why.
 #[magnus::wrap(class = "DogwoodPolicy::AuthorizerDecision")]
@@ -12,8 +12,8 @@ impl RAuthorizerDecision {
         self.0.index
     }
 
-    fn timestamp(&self) -> i64 {
-        self.0.timestamp
+    fn timestamp(&self) -> UtcTime {
+        UtcTime(self.0.timestamp)
     }
 
     fn verdict(ruby: &Ruby, rb_self: &Self) -> Symbol {

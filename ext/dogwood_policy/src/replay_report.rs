@@ -1,7 +1,11 @@
 use dogwood_ops::{RejectedEvent, ReplayReport, TimepointVerdict};
 use magnus::{method, value::Lazy, Error, IntoValue, Module, RArray, RClass, RModule, Ruby, Value};
 
-use crate::{authorizer_decision::verdict_symbol, utils::new_diagnostic, DOGWOOD_POLICY};
+use crate::{
+    authorizer_decision::verdict_symbol,
+    utils::{new_diagnostic, UtcTime},
+    DOGWOOD_POLICY,
+};
 
 // Both classes are defined in lib/, which loads before the extension.
 static TIMEPOINT_VERDICT: Lazy<RClass> = Lazy::new(|ruby| {
@@ -47,7 +51,10 @@ impl IntoValue for TimepointVerdictWrapper<'_> {
             &[
                 ("@index", self.0.index.into_value_with(handle)),
                 ("@position", self.0.position.into_value_with(handle)),
-                ("@timestamp", self.0.timestamp.into_value_with(handle)),
+                (
+                    "@timestamp",
+                    UtcTime(self.0.timestamp).into_value_with(handle),
+                ),
                 (
                     "@verdict",
                     verdict_symbol(handle, &self.0.verdict).into_value_with(handle),
@@ -78,7 +85,10 @@ impl IntoValue for RejectedEventWrapper<'_> {
             handle.get_inner(&REJECTED_EVENT),
             &[
                 ("@position", self.0.position.into_value_with(handle)),
-                ("@timestamp", self.0.timestamp.into_value_with(handle)),
+                (
+                    "@timestamp",
+                    UtcTime(self.0.timestamp).into_value_with(handle),
+                ),
                 ("@reason", self.0.reason.as_str().into_value_with(handle)),
             ],
         )

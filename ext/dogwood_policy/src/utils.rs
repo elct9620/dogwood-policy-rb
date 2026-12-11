@@ -4,7 +4,10 @@ use std::{
     ptr, thread,
 };
 
-use magnus::{Class, Error, IntoValue, Object, RClass, RObject, Ruby, Value};
+use magnus::{
+    time::{Offset, Timespec},
+    Class, Error, IntoValue, Object, RClass, RObject, Ruby, Value,
+};
 
 /// Builds a diagnostic the binding returns rather than raises: a plain object whose
 /// readers expose the given instance variables.
@@ -16,11 +19,28 @@ pub fn new_diagnostic(ruby: &Ruby, class: RClass, ivars: &[(&str, Value)]) -> Va
     object.into_value_with(ruby)
 }
 
+/// A timestamp in seconds, as Dogwood keeps it, written to Ruby as a `Time` in UTC: the same
+/// instant whatever the local zone, shown as Dogwood counts it.
+pub struct UtcTime(pub i64);
+
+impl IntoValue for UtcTime {
+    fn into_value_with(self, handle: &Ruby) -> Value {
+        let at = Timespec {
+            tv_sec: self.0,
+            tv_nsec: 0,
+        };
+        handle
+            .time_timespec_new(at, Offset::utc())
+            .unwrap()
+            .into_value_with(handle)
+    }
+}
+
 /// Runs Dogwood with the GVL released, so other Ruby threads keep running while it works. Only
 /// work that takes milliseconds as the policy set, the trace or the schema grows is worth it:
-/// parsing, lowering, validating, explaining, replaying and checking an action schema. A call that takes a fraction of a millisecond
-/// keeps the GVL, since a thread that gives it up waits for another busy thread's whole time
-/// slice, 100ms, to get it back; the official Python binding releases the GIL for every call,
+/// parsing, lowering, validating, explaining, replaying and checking an action schema. A call
+/// that takes a fraction of a millisecond keeps the GVL, since a thread that gives it up waits
+/// for another busy thread's whole time slice, 100ms, to get it back; the official Python binding releases the GIL for every call,
 /// where that wait is 5ms. `f` must not touch Ruby. `rb_thread_call_without_gvl2` never raises:
 /// with an interrupt already pending it returns before calling, and `f` then runs holding the
 /// GVL, leaving the interrupt to Ruby's next check. A panic in `f` is carried across the C frame

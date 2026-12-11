@@ -82,7 +82,7 @@ authorizer = DogwoodPolicy::Authorizer.new(policies)
 
 ### Events
 
-An event is a `Hash`, or anything with `#to_hash`, in the shape of Dogwood's event input. `timestamp` is in seconds and must not go backwards; `kind` defaults to `"request"`.
+An event is a `Hash`, or anything with `#to_hash`, in the shape of Dogwood's event input. `timestamp` is in seconds, or a `Time`, its fraction dropped, and must not go backwards; `kind` defaults to `"request"`.
 
 ```ruby
 def event(action, timestamp, kind: "request")
@@ -101,7 +101,7 @@ authorizer.authorize(event("Read", 10)).allowed?            # => true
 authorizer.authorize(event("Read", 7200)).allowed?          # => false, the login is over an hour old
 ```
 
-`entities:` takes `{ uid:, attrs:, parents: }` or `{ type:, id:, attrs:, parents: }`. A `BigDecimal` becomes a Cedar `decimal`, and a cedar_policy value its Cedar JSON.
+`entities:` takes `{ uid:, attrs:, parents: }` or `{ type:, id:, attrs:, parents: }`. A `BigDecimal` becomes a Cedar `decimal`, a `Time` a Cedar `datetime` in UTC to the millisecond, and a cedar_policy value its Cedar JSON. A `Time` is what answers `is_a?(Time)`, as Rails' `ActiveSupport::TimeWithZone` does.
 
 An event Dogwood rejects raises `DogwoodPolicy::EventError` and stays out of the history. A schema or policy set that does not build raises `DogwoodPolicy::ServiceSchemaError`, `PolicySchemaError` or `PolicySetError`, and an authorizer that does not, `AuthorizerError`. Every raised error inherits `DogwoodPolicy::Error` and carries Dogwood's finding in `#diagnostic`, a `DogwoodPolicy::Diagnostic` with its `severity`, `message`, `code`, `help`, source `labels`, `spanned` and `related` findings. Like Ruby's `KeyError`, an error takes its finding when built: `DogwoodPolicy::EventError.new(message, diagnostic:)`.
 
@@ -113,11 +113,11 @@ An event Dogwood rejects raises `DogwoodPolicy::EventError` and stays out of the
 | `#allowed?` | Whether the verdict allows |
 | `#determining_rules` | Indices of the rules that determined the verdict |
 | `#errors` | Messages of evaluation errors; any error denies the verdict |
-| `#index`, `#timestamp` | The decision's place in the history |
+| `#index`, `#timestamp` | The decision's place in the history; the timestamp is a `Time` in UTC |
 
 ### History
 
-The history lives in memory and keeps every event, so it grows for as long as the `Authorizer` lives. To keep it across processes, or to bound it, store the events you authorize and authorize them again, in order, on a new `Authorizer`; only those your temporal conditions can still look back to are needed. `#reset` forgets the history, and `#decision_count`, `#last_timestamp`, `#actions`, `#event_kinds` and `#decision_kinds` describe it.
+The history lives in memory and keeps every event, so it grows for as long as the `Authorizer` lives. To keep it across processes, or to bound it, store the events you authorize and authorize them again, in order, on a new `Authorizer`; only those your temporal conditions can still look back to are needed. `#reset` forgets the history, and `#decision_count`, `#last_timestamp`, a `Time` in UTC, `#actions`, `#event_kinds` and `#decision_kinds` describe it.
 
 ### Replay
 
@@ -134,7 +134,7 @@ report.verdicts.map(&:verdict) # => [:allow], the response is history only
 report.rejected                # => [], history events the event schema rejects
 ```
 
-Each of `#verdicts` is a `DogwoodPolicy::TimepointVerdict` with the methods of an `AuthorizerDecision` but `#allowed?`, plus `#position`, the event's place in the trace. Each of `#rejected` is a `DogwoodPolicy::RejectedEvent` with its `#position`, `#timestamp` and `#reason`. A trace that does not parse raises `DogwoodPolicy::TraceError`.
+Each of `#verdicts` is a `DogwoodPolicy::TimepointVerdict` with the methods of an `AuthorizerDecision` but `#allowed?`, plus `#position`, the event's place in the trace. Each of `#rejected` is a `DogwoodPolicy::RejectedEvent` with its `#position`, `#timestamp` and `#reason`. A timestamp is a `Time` in UTC, read from the trace's `@` seconds. A trace that does not parse raises `DogwoodPolicy::TraceError`.
 
 ### Cedar
 
