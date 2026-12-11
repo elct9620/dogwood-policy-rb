@@ -10,7 +10,6 @@ use crate::{
 #[magnus::wrap(class = "DogwoodPolicy::PolicySchema")]
 pub struct RPolicySchema {
     pub schema: PolicySchema,
-    pub source: String,
 }
 
 impl RPolicySchema {
@@ -19,7 +18,7 @@ impl RPolicySchema {
     fn new(ruby: &Ruby, source: String) -> Result<Self, Error> {
         on_core_stack(|| PolicySchema::from_cedarschema_str(&source))
             .map_err(|e| OpError::from_diagnostic(&e, source.clone()))
-            .map(|schema| RPolicySchema { schema, source })
+            .map(|schema| RPolicySchema { schema })
             .map_err(|e| error::raise(ruby, &POLICY_SCHEMA_ERROR, &e))
     }
 }

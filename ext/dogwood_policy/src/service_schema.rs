@@ -12,11 +12,10 @@ use crate::{
 
 /// The sources a service fixes once for every policy set: the event schema, the provider
 /// declarations and the macro library. Omitted, each is Dogwood's default.
-#[derive(Clone, Default)]
-pub struct ServiceSources {
-    pub event_schema: Option<String>,
-    pub providers: Option<String>,
-    pub macros: Option<String>,
+struct ServiceSources {
+    event_schema: Option<String>,
+    providers: Option<String>,
+    macros: Option<String>,
 }
 
 impl ServiceSources {
@@ -53,7 +52,6 @@ impl ServiceSources {
 #[magnus::wrap(class = "DogwoodPolicy::ServiceSchema")]
 pub struct RServiceSchema {
     pub schema: ServiceSchema,
-    pub sources: ServiceSources,
     warnings: Vec<String>,
 }
 
@@ -78,11 +76,7 @@ impl RServiceSchema {
         };
 
         on_core_stack(|| sources.build())
-            .map(|(schema, warnings)| RServiceSchema {
-                schema,
-                sources,
-                warnings,
-            })
+            .map(|(schema, warnings)| RServiceSchema { schema, warnings })
             .map_err(|e| error::raise(ruby, &SERVICE_SCHEMA_ERROR, &e))
     }
 

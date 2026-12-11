@@ -17,13 +17,14 @@ pub fn new_diagnostic(ruby: &Ruby, class: RClass, ivars: &[(&str, Value)]) -> Va
 }
 
 /// Runs Dogwood with the GVL released, so other Ruby threads keep running while it works. Only
-/// work that grows with the policy set is worth it: parsing, lowering, validating, explaining,
-/// replaying and building an authorizer. A short call keeps the GVL, since a thread that gives
-/// it up waits for another busy thread's whole time slice, 100ms, to get it back; the official
-/// Python binding releases the GIL for every call, where that wait is 5ms. `f` must not
-/// touch Ruby. `rb_thread_call_without_gvl2` never raises: with an interrupt already pending it
-/// returns before calling, and `f` then runs holding the GVL, leaving the interrupt to Ruby's
-/// next check. A panic in `f` is carried across the C frame and resumed once the GVL is back.
+/// work that takes milliseconds as the policy set or the trace grows is worth it: parsing,
+/// lowering, validating, explaining and replaying. A call that takes a fraction of a millisecond
+/// keeps the GVL, since a thread that gives it up waits for another busy thread's whole time
+/// slice, 100ms, to get it back; the official Python binding releases the GIL for every call,
+/// where that wait is 5ms. `f` must not touch Ruby. `rb_thread_call_without_gvl2` never raises:
+/// with an interrupt already pending it returns before calling, and `f` then runs holding the
+/// GVL, leaving the interrupt to Ruby's next check. A panic in `f` is carried across the C frame
+/// and resumed once the GVL is back.
 /// An interrupt that arrived meanwhile, such as `Timeout`'s, is raised here as an `Err`, before
 /// the result becomes a Ruby object, where magnus would not expect it.
 pub fn without_gvl<F: FnOnce() -> T + Send, T: Send>(ruby: &Ruby, f: F) -> Result<T, Error> {

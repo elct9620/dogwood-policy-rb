@@ -22,7 +22,7 @@ Run `bin/setup` once after clone; it points git hooks to `.githooks/`.
 | The public Ruby API | Usage in `README.md` |
 | A roadmap item is done | Roadmap checkbox in `README.md` |
 | The Rust toolchain | `rust-toolchain.toml` only; the workflows read it |
-| The `dogwood-ops` version | The corpus submodule to the matching `v1.x.y` tag; then `rake corpus:failure_list` |
+| The `dogwood-ops` version | The corpus submodule to the matching `v1.x.y` tag; then `rake corpus:failure_list`; the code `authorizer.rs` and `lowered_policy_set.rs` copy from it, and the version they name, until `rake cargo_test` passes |
 | A binding capability lands | `rake corpus:failure_list`; it drops the checks that now pass |
 | The gem version | Nothing by hand; release-please sets it from commit messages |
 
@@ -31,6 +31,7 @@ Run `bin/setup` once after clone; it points git hooks to `.githooks/`.
 | Path | What you learn here |
 |---|---|
 | `ext/dogwood_policy/src/lib.rs` | Where each opaque Ruby class is registered |
+| `ext/dogwood_policy/src/authorizer.rs` | The authorizer built from a lowered set, with the `dogwood_ops::LiveAuthorizer` code it copies and the tests holding it to that original |
 | `lib/dogwood_policy/error.rb` | The exceptions Dogwood errors map to |
 | `lib/dogwood_policy.rb` | Load order of Ruby classes and the native extension |
 | `/Users/elct9620/Workspace/Ruby/cedar_policy/AGENTS.md` | The binding conventions this gem follows |

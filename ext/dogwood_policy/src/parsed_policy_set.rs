@@ -8,7 +8,7 @@ use crate::{
     informalization::RInformalization,
     lowered_policy_set::RLoweredPolicySet,
     policy_schema::RPolicySchema,
-    service_schema::{RServiceSchema, ServiceSources},
+    service_schema::RServiceSchema,
     utils::without_gvl,
 };
 
@@ -19,7 +19,6 @@ use crate::{
 pub struct RParsedPolicySet {
     parsed: ParsedPolicySet,
     source: String,
-    service: ServiceSources,
 }
 
 impl RParsedPolicySet {
@@ -28,11 +27,7 @@ impl RParsedPolicySet {
             ParsedPolicySet::parse(&source, &service.schema)
                 .map_err(|e| OpError::from_diagnostic(&e, source.clone()))
         })?
-        .map(|parsed| RParsedPolicySet {
-            parsed,
-            source,
-            service: service.sources.clone(),
-        })
+        .map(|parsed| RParsedPolicySet { parsed, source })
         .map_err(|e| error::raise(ruby, &POLICY_SET_ERROR, &e))
     }
 
@@ -68,8 +63,6 @@ impl RParsedPolicySet {
         .map(|lowered| RLoweredPolicySet {
             lowered,
             source: rb_self.source.clone(),
-            service: rb_self.service.clone(),
-            schema: schema.source.clone(),
         })
         .map_err(|e| error::raise(ruby, &POLICY_SET_ERROR, &e))
     }

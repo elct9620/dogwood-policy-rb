@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "timeout"
+
 RSpec.describe DogwoodPolicy::ParsedPolicySet do
   subject(:policies) { described_class.new(policy, service) }
 
@@ -116,6 +118,32 @@ RSpec.describe DogwoodPolicy::ParsedPolicySet do
 
       expect(layouts).to include(:Block, :Inline)
       expect(layouts - %i[Inline Block Hanging]).to be_empty
+    end
+  end
+
+  describe "across threads" do
+    let(:large) { ([policy] * 250).join("\n") }
+
+    it "lets other threads run while Dogwood parses" do
+      source = large
+      ticks = 0
+      ticker = Thread.new { loop { ticks += 1 } }
+      Thread.pass until ticks.positive?
+
+      progress = Array.new(5) do
+        before = ticks
+        described_class.new(source, service)
+        ticks - before
+      end
+      ticker.kill
+
+      expect(progress).to all(be_positive)
+    end
+
+    it "raises a Timeout that expires while Dogwood parses once the call returns" do
+      source = large
+
+      expect { Timeout.timeout(0.001) { described_class.new(source, service) } }.to raise_error(Timeout::Error)
     end
   end
 end
