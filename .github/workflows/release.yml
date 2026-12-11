@@ -87,6 +87,9 @@ jobs:
     name: Build ${{ matrix.platform }}
     needs: ci-data
     strategy:
+      # Each platform publishes on its own, so a transient failure in one must not cancel the
+      # others mid-release, which a rerun of the cancelled ones cannot then recover.
+      fail-fast: false
       matrix:
         platform: ${{ fromJSON(needs.ci-data.outputs.platforms) }}
     steps:
