@@ -25,4 +25,9 @@ task :clippy do
   sh "cargo", "clippy", "--quiet", "--", "-D", "warnings"
 end
 
-task default: %i[compile spec rubocop clippy]
+desc "Run the Rust tests of the extension, which hold it to dogwood-ops"
+task :cargo_test do
+  sh "cargo", "test", "--quiet", "--release"
+end
+
+task default: %i[compile spec rubocop clippy cargo_test]
