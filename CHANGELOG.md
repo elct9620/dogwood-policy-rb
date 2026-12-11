@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.4.0](https://github.com/elct9620/dogwood-policy-rb/compare/v0.3.0...v0.4.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* take and give event times as Ruby Times
+
+### Features
+
+* check an action schema on its own ([afc3abe](https://github.com/elct9620/dogwood-policy-rb/commit/afc3abe78623c8b4eb40e871a3b4e0e825d78db6))
+* take and give event times as Ruby Times ([e4b010e](https://github.com/elct9620/dogwood-policy-rb/commit/e4b010e8e2068bde1afafcfeaf14520b6c80275f))
+
+
+### Performance Improvements
+
+* build the authorizer and replay from the lowered set ([33eb410](https://github.com/elct9620/dogwood-policy-rb/commit/33eb410d6f8f476745a679af83e32adcc5ad700d))
+
 ## [0.3.0](https://github.com/elct9620/dogwood-policy-rb/compare/v0.2.0...v0.3.0) (2026-12-10)
 
 
