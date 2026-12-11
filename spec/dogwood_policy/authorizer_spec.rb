@@ -1,6 +1,11 @@
 # frozen_string_literal: true
 
+require "active_support"
+require "active_support/core_ext/integer/time"
+require "active_support/core_ext/numeric/time"
 require "delegate"
+# spec_helper loads dogwood_policy before ActiveSupport, so its support is required by hand
+require "dogwood_policy/active_support"
 
 RSpec.describe DogwoodPolicy::Authorizer do
   subject(:authorizer) { described_class.new(lower(policy, schema)) }
@@ -296,6 +301,50 @@ RSpec.describe DogwoodPolicy::Authorizer do
         )
 
         expect(decision).to be_allowed
+      end
+    end
+  end
+
+  describe "durations" do
+    let(:schema) do
+      <<~SCHEMA
+        entity User;
+        action "Wait" appliesTo { principal: [User], resource: [User], context: { input: { for: duration } } };
+      SCHEMA
+    end
+    let(:policy) { "permit(principal, action, resource) when { context.input.for == #{literal} };" }
+
+    def wait_for(length)
+      authorizer.authorize(
+        action: "Action::Wait", timestamp: 0,
+        principal: { type: "User", id: "alice" }, resource: { type: "User", id: "bob" },
+        logged: { input: { for: length } }, context: { input: { for: length } }
+      )
+    end
+
+    context "with a duration in fractions of a day" do
+      let(:literal) { 'duration("36h")' }
+
+      it("reads a Rails duration as a Cedar duration") { expect(wait_for(1.5.days)).to be_allowed }
+    end
+
+    context "with a duration of weeks and hours" do
+      let(:literal) { 'duration("7d2h")' }
+
+      it("adds up the parts of a Rails duration") { expect(wait_for(1.week + 2.hours)).to be_allowed }
+    end
+
+    context "with a negative duration" do
+      let(:literal) { 'duration("-1d")' }
+
+      it("reads a negative Rails duration") { expect(wait_for(-1.day)).to be_allowed }
+    end
+
+    context "with a duration in months, whose length varies" do
+      let(:literal) { 'duration("30d")' }
+
+      it("raises instead of taking an average month") do
+        expect { wait_for(1.month) }.to raise_error(ArgumentError, /months/)
       end
     end
   end

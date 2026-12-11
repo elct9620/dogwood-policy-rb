@@ -21,3 +21,5 @@ begin
 rescue LoadError
   require "dogwood_policy/dogwood_policy"
 end
+
+require_relative "dogwood_policy/active_support" if defined?(ActiveSupport)

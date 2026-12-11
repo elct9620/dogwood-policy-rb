@@ -36,6 +36,11 @@ module DogwoodPolicy
     end
     using self
 
+    # The forms of types from a library this gem does not depend on, by their class, which an
+    # optional file such as dogwood_policy/active_support registers
+    CONVERTERS = {} # rubocop:disable Style/MutableConstant
+    private_constant :CONVERTERS
+
     # A Time is what answers is_a?(Time), as Rails' TimeWithZone does too; #getutc gives the plain
     # Time the refinement reads.
     CODER = JSON::Coder.new(max_nesting: MAX_NESTING) do |value, *|
@@ -43,6 +48,7 @@ module DogwoodPolicy
 
       cedar = defined?(CedarPolicy::JSONSerializable) && value.is_a?(CedarPolicy::JSONSerializable)
       next cedar_policy_form(value) if cedar
+      next CONVERTERS[value.class].call(value) if CONVERTERS.key?(value.class)
 
       case value
       when BigDecimal, Date, IPAddr then value.as_json

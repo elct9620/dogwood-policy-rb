@@ -18,3 +18,5 @@ gem "simplecov", "~> 1.3.2"
 
 # Values the binding writes into events by duck typing, without depending on the gem
 gem "cedar_policy", "~> 0.10"
+# Rails durations, which lib/dogwood_policy/active_support.rb writes when ActiveSupport is loaded
+gem "activesupport", "~> 8.1"
