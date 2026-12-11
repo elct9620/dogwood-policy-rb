@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    dogwood_policy (0.3.0)
+    dogwood_policy (0.4.0)
       bigdecimal (>= 3.1)
       json (>= 2.15.2)
 
@@ -118,7 +118,7 @@ CHECKSUMS
   cedar_policy (0.12.1-x86_64-linux-gnu) sha256=9e70247c1412abbe68a7289d388219307d68bf6d44af3bd46afa0071d3501686
   cedar_policy (0.12.1-x86_64-linux-musl) sha256=98c6447f60f8bd364b86e957e3d6b374a07e36e24c855ac4d0ef6d6f56ada782
   diff-lcs (1.6.2) sha256=9ae0d2cba7d4df3075fe8cd8602a8604993efc0dfa934cff568969efb1909962
-  dogwood_policy (0.3.0)
+  dogwood_policy (0.4.0)
   json (3.2.0) sha256=4a4e222a9ee6ffb296ab3171b6b39d85fec83afc4e7b57eee17edf68c74aec87
   language_server-protocol (3.17.0.6) sha256=5ef2c0c138f8267e1bc631d3328347d354f96724b0af22f2c79516120443b7f0
   lint_roller (1.1.0) sha256=2c0c845b632a7d172cb849cc90c1bce937a28c5c8ccccb50dfd46a485003cc87
