@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.5.0](https://github.com/elct9620/dogwood-policy-rb/compare/v0.4.0...v0.5.0) (2026-12-11)
+
+
+### Features
+
+* pass dates and addresses as Cedar extension values ([7558b76](https://github.com/elct9620/dogwood-policy-rb/commit/7558b76375b2c634655a35bb4f7fd8d2d09029d1))
+* pass Rails durations as Cedar duration values ([39d8e4e](https://github.com/elct9620/dogwood-policy-rb/commit/39d8e4ee884c1cb37bc5d3d4fc90bb2a6ab6fd28))
+* read cedar_policy containers by their values ([524e015](https://github.com/elct9620/dogwood-policy-rb/commit/524e015ab39e748177abe4f69d3121aee67065cf))
+
 ## [0.4.0](https://github.com/elct9620/dogwood-policy-rb/compare/v0.3.0...v0.4.0) (2026-12-11)
 
 
