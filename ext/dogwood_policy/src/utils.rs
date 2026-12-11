@@ -17,8 +17,8 @@ pub fn new_diagnostic(ruby: &Ruby, class: RClass, ivars: &[(&str, Value)]) -> Va
 }
 
 /// Runs Dogwood with the GVL released, so other Ruby threads keep running while it works. Only
-/// work that takes milliseconds as the policy set or the trace grows is worth it: parsing,
-/// lowering, validating, explaining and replaying. A call that takes a fraction of a millisecond
+/// work that takes milliseconds as the policy set, the trace or the schema grows is worth it:
+/// parsing, lowering, validating, explaining, replaying and checking an action schema. A call that takes a fraction of a millisecond
 /// keeps the GVL, since a thread that gives it up waits for another busy thread's whole time
 /// slice, 100ms, to get it back; the official Python binding releases the GIL for every call,
 /// where that wait is 5ms. `f` must not touch Ruby. `rb_thread_call_without_gvl2` never raises:

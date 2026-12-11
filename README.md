@@ -50,6 +50,13 @@ policies = parsed.lower(DogwoodPolicy::PolicySchema.new(schema))
 
 `ServiceSchema#warnings` lists what the provider declarations accept but likely do not mean, such as a `paramType` Dogwood does not know and reads as `String`.
 
+A `PolicySchema` is checked only when a policy set lowers against it, since whether it fits depends on the policies: lowering adds the fields they need. `PolicySchema#check` checks it on its own, so a broken schema is told from a broken policy before lowering. It raises `PolicySchemaError` with the finding in the schema's source when Cedar cannot read it, and returns what Cedar accepts but likely is not meant, such as a type named as one of Cedar's own:
+
+```ruby
+DogwoodPolicy::PolicySchema.new("entity decimal;").check
+# => ["The name `decimal` shadows a builtin Cedar name. You'll have to refer to the builtin as `__cedar::decimal`."]
+```
+
 `ParsedPolicySet` parses and expands the macros, which needs no action schema; `#policy_count` and `#policies` summarize each policy's temporal clauses and the providers it calls. `#lower` returns a `LoweredPolicySet`, which validates and authorizes.
 
 ### Validator
@@ -162,7 +169,7 @@ The text is also a tree to walk: `#preamble`, the event schema's pins when a tem
 
 ### Threads
 
-Parsing, lowering, validating, explaining and replaying take milliseconds as the policy set or the trace grows, so they release the GVL and other threads keep running meanwhile. Building an `Authorizer` from a lowered set, a decision and the Cedar exports keep it: they take a fraction of a millisecond, and a thread that gives up the GVL can wait a whole time slice of a busy thread, 100ms, to get it back. An `Authorizer` can be shared across threads: their calls take turns, and their events join one history in that order, so one `Authorizer` per session is usually what you want. `Thread#kill` and `Timeout` wait for the call to finish, so an event they interrupt is still in the history.
+Parsing, lowering, validating, explaining, replaying and checking an action schema take milliseconds as the policy set, the trace or the schema grows, so they release the GVL and other threads keep running meanwhile. Building an `Authorizer` from a lowered set, a decision and the Cedar exports keep it: they take a fraction of a millisecond, and a thread that gives up the GVL can wait a whole time slice of a busy thread, 100ms, to get it back. An `Authorizer` can be shared across threads: their calls take turns, and their events join one history in that order, so one `Authorizer` per session is usually what you want. `Thread#kill` and `Timeout` wait for the call to finish, so an event they interrupt is still in the history.
 
 > [!NOTE]
 > Cedar measures the stack it has left and denies a decision when too little remains. Inside a Ruby `Fiber` and on the main thread of musl, the gem moves evaluation to a stack Cedar can measure. In a `Fiber` started from another `Thread`, Cedar can misjudge the stack, but Dogwood caps how deep a policy, a schema type and an event value may nest, so a decision stays within what that stack holds.
@@ -225,7 +232,7 @@ The logged record must log the fields the action's signature requires; an event 
 * [x] Lower policies to Cedar
 * [x] Replay a trace
 * [x] Explain policies
-* [ ] Check an action schema on its own, before lowering
+* [x] Check an action schema on its own, before lowering
 * [ ] Generate a Cedar action schema from an MCP `tools/list` manifest
 
 ## Development
