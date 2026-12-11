@@ -241,6 +241,10 @@ RSpec.describe DogwoodPolicy::Authorizer do
       expect(sign(at.getlocal("+08:00"))).to be_allowed
     end
 
+    it "reads a DateTime as the instant it names" do
+      expect(sign(DateTime.new(2025, 6, 1, 8, 0, Rational(123, 1000), "+08:00"))).to be_allowed
+    end
+
     it "reads what answers is_a?(Time), as Rails' TimeWithZone, as a Time" do
       expect(sign(zoned_time.new(at))).to be_allowed
     end
@@ -272,6 +276,62 @@ RSpec.describe DogwoodPolicy::Authorizer do
       sign(at, timestamp: 10)
 
       expect([sign(at, timestamp: 11).timestamp, authorizer.last_timestamp]).to all(be_utc)
+    end
+
+    context "with a date" do
+      let(:policy) do
+        'permit(principal, action, resource) when { context.input.at == datetime("2025-06-01") };'
+      end
+
+      it "reads a Date as its midnight in UTC" do
+        expect(sign(Date.new(2025, 6, 1))).to be_allowed
+      end
+
+      it "reads a Date inside a cedar_policy Context" do
+        date = Date.new(2025, 6, 1)
+        decision = authorizer.authorize(
+          action: "Action::Sign", timestamp: 0,
+          principal: { type: "User", id: "alice" }, resource: { type: "User", id: "bob" },
+          logged: { input: { at: date } }, context: CedarPolicy::Context.new(input: { at: date })
+        )
+
+        expect(decision).to be_allowed
+      end
+    end
+  end
+
+  describe "addresses" do
+    let(:schema) do
+      <<~SCHEMA
+        entity User;
+        action "Call" appliesTo { principal: [User], resource: [User], context: { input: { from: ipaddr } } };
+      SCHEMA
+    end
+    let(:policy) do
+      'permit(principal, action, resource) when { context.input.from.isInRange(ip("10.0.0.0/8")) };'
+    end
+
+    def call_from(from)
+      authorizer.authorize(
+        action: "Action::Call", timestamp: 0,
+        principal: { type: "User", id: "alice" }, resource: { type: "User", id: "bob" },
+        logged: { input: { from: from } }, context: { input: { from: from } }
+      )
+    end
+
+    it "reads an IPAddr as a Cedar ip" do
+      expect([call_from(IPAddr.new("10.1.2.3")), call_from(IPAddr.new("192.168.0.1"))].map(&:allowed?))
+        .to eq([true, false])
+    end
+
+    it "reads an IPAddr with its prefix" do
+      expect([call_from(IPAddr.new("10.1.0.0/16")), call_from(IPAddr.new("10.0.0.0/7"))].map(&:allowed?))
+        .to eq([true, false])
+    end
+
+    it "reads an IPv6 IPAddr" do
+      expect(call_from(IPAddr.new("::1")).verdict).to eq(:deny)
+      expect(call_from(IPAddr.new("::1")).errors).to be_empty
     end
   end
 

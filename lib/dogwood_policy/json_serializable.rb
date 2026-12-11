@@ -21,17 +21,33 @@ module DogwoodPolicy
       # written in UTC and a finer fraction is dropped
       def as_json(*) = { __extn: { fn: "datetime", arg: getutc.strftime("%Y-%m-%dT%H:%M:%S.%LZ") } }
     end
+
+    refine Date do
+      # Cedar reads a date alone as its midnight in UTC, as its toDate() gives it
+      def as_json(*) = { __extn: { fn: "datetime", arg: strftime("%Y-%m-%d") } }
+    end
+
+    refine DateTime do
+      def as_json(*) = to_time.as_json
+    end
+
+    refine IPAddr do
+      def as_json(*) = { __extn: { fn: "ip", arg: "#{self}/#{prefix}" } }
+    end
     using self
 
-    # A Time is what answers is_a?(Time), as Rails' TimeWithZone does too; #to_time gives the plain
+    # A Time is what answers is_a?(Time), as Rails' TimeWithZone does too; #getutc gives the plain
     # Time the refinement reads.
     CODER = JSON::Coder.new(max_nesting: MAX_NESTING) do |value, *|
-      next value.to_time.as_json if value.is_a?(Time)
+      next value.getutc.as_json if value.is_a?(Time)
 
       cedar = defined?(CedarPolicy::JSONSerializable) && value.is_a?(CedarPolicy::JSONSerializable)
       next cedar_policy_form(value) if cedar
 
-      value.is_a?(BigDecimal) ? value.as_json : value
+      case value
+      when BigDecimal, Date, IPAddr then value.as_json
+      else value
+      end
     end
     private_constant :CODER
 
