@@ -84,7 +84,7 @@ authorizer = DogwoodPolicy::Authorizer.new(policies)
 
 ### Events
 
-An event is a `Hash`, or anything with `#to_hash`, in the shape of Dogwood's event input. `timestamp` is in seconds, or a `Time`, its fraction dropped, and must not go backwards; `kind` defaults to `"request"`.
+An event is a `Hash`, or anything with `#to_hash`, in the shape of Dogwood's event input, or an `Event` an [`EventBuilder`](#eventbuilder) builds. `timestamp` is in seconds, or a `Time`, its fraction dropped, and must not go backwards; `kind` defaults to `"request"`.
 
 ```ruby
 def event(action, timestamp, kind: "request")
@@ -106,6 +106,36 @@ authorizer.authorize(event("Read", 7200)).allowed?          # => false, the logi
 `entities:` takes `{ uid:, attrs:, parents: }` or `{ type:, id:, attrs:, parents: }`. A `BigDecimal` becomes a Cedar `decimal`, a `Time` or `DateTime` a Cedar `datetime` in UTC to the millisecond, a `Date` a `datetime` at its midnight in UTC, and an `IPAddr` a Cedar `ip` with its prefix. An `ActiveSupport::Duration`, such as `1.hour`, becomes a Cedar `duration` to the millisecond, and one in months or years raises `ArgumentError`, since their length varies; this support loads with dogwood_policy when ActiveSupport is loaded first, as in Rails, and otherwise by `require "dogwood_policy/active_support"`. A cedar_policy `Context`, `Entity` or `Entities` is read by its values, as cedar_policy's own binding reads it, so those values take the forms above; any other cedar_policy object, such as `EntityUid`, by its Cedar JSON. A `Time` is what answers `is_a?(Time)`, as Rails' `ActiveSupport::TimeWithZone` does.
 
 An event Dogwood rejects raises `DogwoodPolicy::EventError` and stays out of the history. A schema or policy set that does not build raises `DogwoodPolicy::ServiceSchemaError`, `PolicySchemaError` or `PolicySetError`, and an authorizer that does not, `AuthorizerError`. Every raised error inherits `DogwoodPolicy::Error` and carries Dogwood's finding in `#diagnostic`, a `DogwoodPolicy::Diagnostic` with its `severity`, `message`, `code`, `help`, source `labels`, `spanned` and `related` findings. Like Ruby's `KeyError`, an error takes its finding when built: `DogwoodPolicy::EventError.new(message, diagnostic:)`.
+
+### EventBuilder
+
+An event can also be built as Dogwood builds one: `EventBuilder.new` starts it for an action and kind, and the builder sets the rest. A field goes either to the logged record, which later events' temporal conditions correlate on, or to the request context, which the policies read as `context.<group>.<name>`; a field both need is given to both, as with `logged:` and `context:`. A field in no group, such as `sessionId`, takes `#logged_field` or `#request_context_field`, which a `Hash` event cannot give.
+
+```ruby
+event = DogwoodPolicy::EventBuilder.new("Drupe::Action::Read", "request")
+                                   .timestamp(Time.now)
+                                   .principal(CedarPolicy::EntityUid.new("Drupe::OAuthUser", "alice"))
+                                   .resource({ type: "Drupe::Gateway", id: "gw1" })
+                                   .field(:input, :user, "alice")
+                                   .request_context(:input, :user, "alice")
+                                   .logged_field(:sessionId, "s1")
+                                   .build
+
+authorizer.authorize(event) # checked and decided as the same event given as a Hash
+```
+
+| Builder method | Sets |
+|---|---|
+| `#timestamp` | Seconds, or a `Time`; 0 until set |
+| `#principal`, `#resource` | The request scope, by an entity reference as `principal:` takes it |
+| `#field`, `#logged_field` | A field of the logged record, in a group or in none |
+| `#request_context`, `#request_context_field` | A field of the request context, in a group or in none |
+| `#entity`, `#entity_parents` | An entity's attributes and its direct parents, by its reference |
+| `#build` | The `Event` built so far |
+
+Each method changes the builder and returns it, and `#build` leaves it as it is, so it builds again with the changes made since; an event once built does not change. The builder holds to the bounds of one event across its calls, counting a field set again as often as it is set, and a call it refuses with `EventError` changes nothing. An action given as text is split at its last `::`, so an action whose id holds `::` itself is given by its entity reference, such as `{ type: "Action", id: "Read::All" }`.
+
+An `Event` tells its `#kind`, `#action`, its `#namespace`, `#timestamp`, a `Time` in UTC, and its `#principal` and `#resource` as Cedar entity references, such as `Drupe::OAuthUser::"alice"`, or nil.
 
 ### AuthorizerDecision
 
