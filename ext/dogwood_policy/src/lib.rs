@@ -4,6 +4,7 @@ mod authorizer;
 mod authorizer_decision;
 mod error;
 mod event;
+mod event_builder;
 mod informalization;
 mod json;
 mod lowered_policy_set;
@@ -31,6 +32,8 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     informalization::init(ruby, &module)?;
     validation_result::init(ruby, &module)?;
     validator::init(ruby, &module)?;
+    event::init(ruby, &module)?;
+    event_builder::init(ruby, &module)?;
     authorizer::init(ruby, &module)?;
 
     Ok(())

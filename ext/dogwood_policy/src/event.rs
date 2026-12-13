@@ -2,13 +2,16 @@ use std::collections::BTreeMap;
 
 use dogwood_ops::{
     bounds::{add_string, admit, check_json_text, EVENT_FRAMING_DEPTH, MAX_VALUE_DEPTH},
+    dogwood_language::Event,
     EntityInput, EntityRef, EventInput, OpError,
 };
-use magnus::{value::ReprValue, Error, IntoValue, RHash, Ruby, TryConvert, Value};
+use magnus::{
+    method, value::ReprValue, Error, IntoValue, Module, RHash, RModule, Ruby, TryConvert, Value,
+};
 use serde::Deserialize;
 use serde_json::Value as Json;
 
-use crate::json;
+use crate::{json, utils::UtcTime};
 
 /// The deepest nesting a value may reach within an event, counted from the event itself,
 /// as the official bindings count it.
@@ -75,7 +78,7 @@ impl EventWrapper {
 
 /// Parses JSON text as serde_json does, with the nesting capped first, since the parser then
 /// recurses without a limit.
-fn from_str(text: &str) -> Result<Json, OpError> {
+pub(crate) fn from_str(text: &str) -> Result<Json, OpError> {
     check_json_text("event", text, usize::MAX, json::MAX_NESTING).map_err(OpError::message)?;
     let mut deserializer = serde_json::Deserializer::from_str(text);
     deserializer.disable_recursion_limit();
@@ -158,7 +161,7 @@ impl From<ActionJson> for String {
     untagged,
     expecting = "an entity reference, `{ type, id }` or `{ __entity: { type, id } }`"
 )]
-enum EntityUidJson {
+pub(crate) enum EntityUidJson {
     ExplicitEntityEscape { __entity: EntityRef },
     ImplicitEntityEscape(EntityRef),
 }
@@ -214,27 +217,98 @@ impl From<EntityJson> for EntityInput {
 /// The bounds walk of the official bindings: the value count and the nesting are checked as a
 /// container's children are admitted, and every string counts toward the total length.
 fn check_event(event: &Json) -> Result<(), String> {
-    let mut stack = vec![(event, 0usize)];
-    let mut values = 1usize;
-    let mut string_length = 0usize;
-
-    while let Some((value, depth)) = stack.pop() {
-        let child_depth = depth + 1;
-        match value {
-            Json::String(s) => add_string(s.chars().count(), &mut string_length)?,
-            Json::Array(items) => {
-                admit(items.len(), child_depth, MAX_DEPTH, &mut values)?;
-                stack.extend(items.iter().map(|item| (item, child_depth)));
-            }
-            Json::Object(map) => {
-                admit(map.len(), child_depth, MAX_DEPTH, &mut values)?;
-                for (key, item) in map {
-                    add_string(key.chars().count(), &mut string_length)?;
-                    stack.push((item, child_depth));
-                }
-            }
-            Json::Null | Json::Bool(_) | Json::Number(_) => {}
-        }
+    Bounds {
+        values: 1,
+        string_length: 0,
     }
+    .walk(event, 0)
+}
+
+/// What an event has used of the bounds so far: how many values it holds and how long its strings
+/// are in total. The event itself is its first value.
+#[derive(Clone, Copy)]
+pub(crate) struct Bounds {
+    pub(crate) values: usize,
+    pub(crate) string_length: usize,
+}
+
+impl Bounds {
+    /// Admits `value`, at `depth` from the event, with everything it holds.
+    fn walk(&mut self, value: &Json, depth: usize) -> Result<(), String> {
+        let mut stack = vec![(value, depth)];
+        while let Some((value, depth)) = stack.pop() {
+            let child_depth = depth + 1;
+            match value {
+                Json::String(s) => self.string(s)?,
+                Json::Array(items) => {
+                    admit(items.len(), child_depth, MAX_DEPTH, &mut self.values)?;
+                    stack.extend(items.iter().map(|item| (item, child_depth)));
+                }
+                Json::Object(map) => {
+                    admit(map.len(), child_depth, MAX_DEPTH, &mut self.values)?;
+                    for (key, item) in map {
+                        self.string(key)?;
+                        stack.push((item, child_depth));
+                    }
+                }
+                Json::Null | Json::Bool(_) | Json::Number(_) => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Admits `value` as a member `name` of a record at `depth - 1`, as the walk admits the
+    /// members of an object.
+    pub(crate) fn member(&mut self, name: &str, value: &Json, depth: usize) -> Result<(), String> {
+        admit(1, depth, MAX_DEPTH, &mut self.values)?;
+        self.string(name)?;
+        self.walk(value, depth)
+    }
+
+    pub(crate) fn string(&mut self, s: &str) -> Result<(), String> {
+        add_string(s.chars().count(), &mut self.string_length)
+    }
+}
+
+/// One event as Dogwood holds it: an occurrence of an action, of a kind, at a time, with the
+/// request it wraps. An `EventBuilder` builds it.
+#[magnus::wrap(class = "DogwoodPolicy::Event", free_immediately, size)]
+pub struct REvent(pub Event);
+
+impl REvent {
+    fn kind(&self) -> String {
+        self.0.kind().to_string()
+    }
+
+    fn action(&self) -> String {
+        self.0.action().to_string()
+    }
+
+    fn namespace(&self) -> Vec<String> {
+        self.0.namespace().to_vec()
+    }
+
+    fn timestamp(&self) -> UtcTime {
+        UtcTime(self.0.timestamp())
+    }
+
+    fn principal(&self) -> Option<String> {
+        self.0.principal()
+    }
+
+    fn resource(&self) -> Option<String> {
+        self.0.resource()
+    }
+}
+
+pub fn init(ruby: &Ruby, module: &RModule) -> Result<(), Error> {
+    let event = module.define_class("Event", ruby.class_object())?;
+    event.define_method("kind", method!(REvent::kind, 0))?;
+    event.define_method("action", method!(REvent::action, 0))?;
+    event.define_method("namespace", method!(REvent::namespace, 0))?;
+    event.define_method("timestamp", method!(REvent::timestamp, 0))?;
+    event.define_method("principal", method!(REvent::principal, 0))?;
+    event.define_method("resource", method!(REvent::resource, 0))?;
+
     Ok(())
 }
