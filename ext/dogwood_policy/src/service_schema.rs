@@ -2,13 +2,37 @@ use dogwood_ops::{dogwood_language::ServiceSchema, providers::parse_declarations
 use magnus::{
     function, method,
     scan_args::{get_kwargs, scan_args},
-    Error, Module, Object, RHash, RModule, Ruby, Value,
+    value::ReprValue,
+    Error, Module, Object, RArray, RHash, RModule, RString, Ruby, TryConvert, Value,
 };
 
 use crate::{
     error::{self, SERVICE_SCHEMA_ERROR},
+    json,
     utils::on_core_stack,
 };
+
+/// Provider declarations as the JSON text Dogwood reads: given as text, as the data the text
+/// would hold, such as a Hash, or as an object that gives that data by `#as_json`.
+struct ProvidersWrapper(String);
+
+impl TryConvert for ProvidersWrapper {
+    fn try_convert(value: Value) -> Result<Self, Error> {
+        let ruby = Ruby::get_with(value);
+        if let Some(text) = RString::from_value(value) {
+            return text.to_string().map(Self);
+        }
+        // Rails gives every object #as_json, and its Hash#as_json writes the values in its own
+        // forms first; data is left to the coder, which writes them as Dogwood reads them.
+        let is_data = RHash::from_value(value).is_some() || RArray::from_value(value).is_some();
+        let data = if !is_data && value.respond_to("as_json", false)? {
+            value.funcall_public("as_json", ())?
+        } else {
+            value
+        };
+        json::dump(&ruby, data).map(Self)
+    }
+}
 
 /// The sources a service fixes once for every policy set: the event schema, the provider
 /// declarations and the macro library. Omitted, each is Dogwood's default.
@@ -60,7 +84,7 @@ impl RServiceSchema {
         let args = scan_args::<(), (), (), (), RHash, ()>(args)?;
         type Optional = (
             Option<Option<String>>,
-            Option<Option<String>>,
+            Option<Option<ProvidersWrapper>>,
             Option<Option<String>>,
         );
         let kwargs = get_kwargs::<_, (), Optional, ()>(
@@ -71,7 +95,7 @@ impl RServiceSchema {
         let (event_schema, providers, macros) = kwargs.optional;
         let sources = ServiceSources {
             event_schema: event_schema.flatten(),
-            providers: providers.flatten(),
+            providers: providers.flatten().map(|providers| providers.0),
             macros: macros.flatten(),
         };
 

@@ -30,6 +30,36 @@ RSpec.describe DogwoodPolicy::ServiceSchema do
       .to raise_error(DogwoodPolicy::ServiceSchemaError, /Inline the file's contents/)
   end
 
+  describe "provider declarations given as data" do
+    let(:declarations) do
+      {
+        availableProviders: {
+          "Risk::Score": {
+            argumentTypes: [{ paramType: "decimel" }], outputType: { paramType: "bool" },
+            implementation: { kind: "rhai", script: "fn evaluate(user) { true }" }
+          }
+        }
+      }
+    end
+
+    it "reads a Hash as the JSON text it would be written as" do
+      expect(described_class.new(providers: declarations).warnings)
+        .to eq(described_class.new(providers: JSON.generate(declarations)).warnings)
+        .and(contain_exactly(a_string_including("unknown paramType `decimel`")))
+    end
+
+    it "reads any other object by its #as_json" do
+      config = Struct.new(:declarations) { def as_json(*) = declarations }.new(declarations)
+
+      expect(described_class.new(providers: config).warnings)
+        .to contain_exactly(a_string_including("unknown paramType `decimel`"))
+    end
+
+    it "raises ServiceSchemaError for data that is not provider declarations" do
+      expect { described_class.new(providers: [1]) }.to raise_error(DogwoodPolicy::ServiceSchemaError, /providers.json/)
+    end
+  end
+
   describe "#warnings" do
     def providers(param_type)
       JSON.generate(availableProviders: {

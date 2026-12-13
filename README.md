@@ -48,6 +48,8 @@ parsed = DogwoodPolicy::ParsedPolicySet.new(policy, service)
 policies = parsed.lower(DogwoodPolicy::PolicySchema.new(schema))
 ```
 
+The provider declarations are JSON, so `providers:` also takes the data the text holds, such as a `Hash`, or an object that gives it by `#as_json`.
+
 `ServiceSchema#warnings` lists what the provider declarations accept but likely do not mean, such as a `paramType` Dogwood does not know and reads as `String`.
 
 A `PolicySchema` is checked only when a policy set lowers against it, since whether it fits depends on the policies: lowering adds the fields they need. `PolicySchema#check` checks it on its own, so a broken schema is told from a broken policy before lowering. It raises `PolicySchemaError` with the finding in the schema's source when Cedar cannot read it, and returns what Cedar accepts but likely is not meant, such as a type named as one of Cedar's own:
