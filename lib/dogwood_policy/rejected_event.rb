@@ -5,5 +5,7 @@ module DogwoodPolicy
   # later decision sees it.
   class RejectedEvent
     attr_reader :position, :timestamp, :reason
+
+    def to_h = { position:, timestamp:, reason: }
   end
 end

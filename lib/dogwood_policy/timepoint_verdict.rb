@@ -5,5 +5,7 @@ module DogwoodPolicy
   # #allowed?, plus the event's position in the trace.
   class TimepointVerdict
     attr_reader :index, :position, :timestamp, :verdict, :determining_rules, :errors
+
+    def to_h = { index:, position:, timestamp:, verdict:, determining_rules:, errors: }
   end
 end

@@ -1,5 +1,5 @@
 use dogwood_ops::{AuthorizerDecision, Verdict};
-use magnus::{method, Error, Module, Ruby, Symbol};
+use magnus::{method, Error, Module, RHash, Ruby, Symbol};
 
 use crate::{utils::UtcTime, DOGWOOD_POLICY};
 
@@ -31,6 +31,20 @@ impl RAuthorizerDecision {
     fn errors(&self) -> Vec<String> {
         self.0.errors.clone()
     }
+
+    /// The decision's fields by name; `allowed?` is left out, as the verdict tells it.
+    fn to_h(ruby: &Ruby, rb_self: &Self) -> Result<RHash, Error> {
+        let hash = ruby.hash_new();
+        hash.aset(ruby.to_symbol("index"), rb_self.index())?;
+        hash.aset(ruby.to_symbol("timestamp"), rb_self.timestamp())?;
+        hash.aset(ruby.to_symbol("verdict"), Self::verdict(ruby, rb_self))?;
+        hash.aset(
+            ruby.to_symbol("determining_rules"),
+            rb_self.determining_rules(),
+        )?;
+        hash.aset(ruby.to_symbol("errors"), rb_self.errors())?;
+        Ok(hash)
+    }
 }
 
 /// `:allow` or `:deny`, as Dogwood writes a verdict.
@@ -59,6 +73,7 @@ pub fn init(ruby: &Ruby) -> Result<(), Error> {
         method!(RAuthorizerDecision::determining_rules, 0),
     )?;
     class.define_method("errors", method!(RAuthorizerDecision::errors, 0))?;
+    class.define_method("to_h", method!(RAuthorizerDecision::to_h, 0))?;
 
     Ok(())
 }

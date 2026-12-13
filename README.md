@@ -116,6 +116,7 @@ An event Dogwood rejects raises `DogwoodPolicy::EventError` and stays out of the
 | `#determining_rules` | Indices of the rules that determined the verdict |
 | `#errors` | Messages of evaluation errors; any error denies the verdict |
 | `#index`, `#timestamp` | The decision's place in the history; the timestamp is a `Time` in UTC |
+| `#to_h` | The fields above but `#allowed?`, by name |
 
 ### History
 
@@ -136,7 +137,7 @@ report.verdicts.map(&:verdict) # => [:allow], the response is history only
 report.rejected                # => [], history events the event schema rejects
 ```
 
-Each of `#verdicts` is a `DogwoodPolicy::TimepointVerdict` with the methods of an `AuthorizerDecision` but `#allowed?`, plus `#position`, the event's place in the trace. Each of `#rejected` is a `DogwoodPolicy::RejectedEvent` with its `#position`, `#timestamp` and `#reason`. A timestamp is a `Time` in UTC, read from the trace's `@` seconds. A trace that does not parse raises `DogwoodPolicy::TraceError`.
+Each of `#verdicts` is a `DogwoodPolicy::TimepointVerdict` with the methods of an `AuthorizerDecision` but `#allowed?`, plus `#position`, the event's place in the trace. Each of `#rejected` is a `DogwoodPolicy::RejectedEvent` with its `#position`, `#timestamp` and `#reason`. A timestamp is a `Time` in UTC, read from the trace's `@` seconds. `#to_h` gives either one's fields by name. A trace that does not parse raises `DogwoodPolicy::TraceError`.
 
 ### Cedar
 

@@ -37,6 +37,19 @@ RSpec.describe DogwoodPolicy::LoweredPolicySet do
       expect(report.rejected).to be_empty
     end
 
+    it "gives a verdict and a rejected event as a Hash of their fields" do
+      bad = '@2 scope(principal: Drupe::OAuthUser::"alice", resource: Drupe::Gateway::"gw1") ' \
+            'Drupe::Action::"Read"::response(callerPrincipal: Drupe::OAuthUser::"alice", ' \
+            'callerResource: Drupe::Gateway::"gw1", input: { document: 7 })'
+      report = policies.replay("#{request(1000, '"a"')}\n#{bad}")
+
+      expect(report.verdicts.map(&:to_h)).to eq([{ index: 0, position: 0, timestamp: Time.at(1000), verdict: :allow,
+                                                   determining_rules: [0], errors: [] }])
+      expect(report.rejected.map(&:to_h)).to contain_exactly(
+        { position: 1, timestamp: Time.at(2), reason: a_string_including("document") }
+      )
+    end
+
     it "gives each timestamp as a Time in UTC" do
       report = policies.replay(request(1000, '"a"'))
 

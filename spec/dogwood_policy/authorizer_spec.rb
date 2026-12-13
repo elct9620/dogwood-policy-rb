@@ -71,6 +71,14 @@ RSpec.describe DogwoodPolicy::Authorizer do
       expect(decision).to have_attributes(index: 1, timestamp: Time.at(10), determining_rules: [0], errors: [])
     end
 
+    it "gives a decision as a Hash of its fields" do
+      authorizer.authorize(event("Login", 0))
+      authorizer.authorize(event("Login", 5, kind: "response"))
+
+      expect(authorizer.authorize(event("Read", 10)).to_h)
+        .to eq(index: 1, timestamp: Time.at(10), verdict: :allow, determining_rules: [0], errors: [])
+    end
+
     it "shows the size of its policies and history" do
       authorizer.authorize(event("Login", 0))
 
