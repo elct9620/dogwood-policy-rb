@@ -392,6 +392,85 @@ RSpec.describe DogwoodPolicy::Authorizer do
     end
   end
 
+  describe "an event built by an EventBuilder" do
+    def built(action, timestamp, kind: "request", user: "alice")
+      DogwoodPolicy::EventBuilder.new("Drupe::Action::#{action}", kind).timestamp(timestamp)
+                                 .principal({ type: "Drupe::OAuthUser", id: user })
+                                 .resource({ type: "Drupe::Gateway", id: "gw1" })
+                                 .field(:input, :user, user).request_context("input", "user", user)
+    end
+
+    def outcome(event)
+      authorizer.authorize(event)&.to_h
+    rescue DogwoodPolicy::EventError => e
+      e.message
+    end
+
+    it "is decided as the same event given as a Hash" do
+      events = [["Login", 0, "request"], ["Login", 5, "response"], ["Read", 10, "request"], ["Read", 7200, "request"]]
+      as_hash = events.map { |action, timestamp, kind| outcome(event(action, timestamp, kind:)) }
+      authorizer.reset
+
+      expect(events.map { |action, timestamp, kind| outcome(built(action, timestamp, kind:).build) }).to eq(as_hash)
+    end
+
+    it "is checked as an event given as a Hash is" do
+      cases = [
+        [built("Write", 0).build, event("Write", 0)],
+        [built("Read", 0, kind: "audit").build, event("Read", 0, kind: "audit")],
+        [DogwoodPolicy::EventBuilder.new("Read", "request").build, event("Read", 0).merge(action: "Read")]
+      ]
+
+      expect(cases.map { |from_builder, as_hash| [outcome(from_builder), outcome(as_hash)] })
+        .to all(satisfy { |pair| pair.uniq.size == 1 && pair.first.is_a?(String) })
+    end
+
+    it "is refused when it goes back in time, as an event given as a Hash is" do
+      authorizer.authorize(built("Read", 10).build)
+
+      expect { authorizer.authorize(built("Read", 5).build) }
+        .to raise_error(DogwoodPolicy::EventError, /before the previous event's/)
+    end
+
+    it "logs a field in no group, which a temporal condition correlates on" do
+      policy = <<~POLICY
+        permit (principal, action == Drupe::Action::"Read", resource)
+        when temporal { formerly within 1h Drupe::Action::"Login"::response{ sessionId: "s1" } };
+      POLICY
+      verdicts = %w[s1 s2].map do |session|
+        authorizer = described_class.new(lower(policy, schema))
+        authorizer.authorize(built("Login", 1, kind: "response").logged_field(:sessionId, session).build)
+        authorizer.authorize(built("Read", 2).build).verdict
+      end
+
+      expect(verdicts).to eq(%i[allow deny])
+    end
+
+    context "with an action whose id holds ::" do
+      let(:schema) do
+        <<~SCHEMA
+          entity User;
+          action "Read::All" appliesTo { principal: [User], resource: [User] };
+        SCHEMA
+      end
+      let(:policy) { "permit(principal, action, resource);" }
+
+      def read_all(action)
+        DogwoodPolicy::EventBuilder.new(action, "request")
+                                   .principal({ type: "User", id: "a" }).resource({ type: "User", id: "a" }).build
+      end
+
+      it "decides the event built from the action's entity reference" do
+        expect(authorizer.authorize(read_all({ type: "Action", id: "Read::All" })).verdict).to eq(:allow)
+      end
+
+      it "raises EventError for the event built from its id as text, which splits the id" do
+        expect { authorizer.authorize(read_all("Action::Read::All")) }
+          .to raise_error(DogwoodPolicy::EventError, /entity reference/)
+      end
+    end
+  end
+
   describe "event bounds" do
     def nested(depth) = depth.zero? ? "alice" : [nested(depth - 1)]
 

@@ -6,7 +6,8 @@ use dogwood_ops::{
     EntityInput, EntityRef, EventInput, OpError,
 };
 use magnus::{
-    method, value::ReprValue, Error, IntoValue, Module, RHash, RModule, Ruby, TryConvert, Value,
+    method, typed_data::Obj, value::ReprValue, Error, IntoValue, Module, RHash, RModule, Ruby,
+    TryConvert, TypedData, Value,
 };
 use serde::Deserialize;
 use serde_json::Value as Json;
@@ -17,14 +18,21 @@ use crate::{json, utils::UtcTime};
 /// as the official bindings count it.
 pub const MAX_DEPTH: usize = MAX_VALUE_DEPTH + EVENT_FRAMING_DEPTH;
 
-/// A Ruby event written as the JSON Dogwood reads; `parse` turns it into Dogwood's `EventInput`.
-pub struct EventWrapper(String);
+/// A Ruby event: an `Event` an `EventBuilder` built, or a Hash written as the JSON Dogwood
+/// reads, which `parse` turns into Dogwood's `EventInput`.
+pub enum EventWrapper {
+    Built(Obj<REvent>),
+    Input(String),
+}
 
 impl TryConvert for EventWrapper {
     fn try_convert(value: Value) -> Result<Self, Error> {
         let ruby = Ruby::get_with(value);
+        if value.is_kind_of(REvent::class(&ruby)) {
+            return Obj::<REvent>::try_convert(value).map(Self::Built);
+        }
         let event = in_seconds(&ruby, to_hash(&ruby, value, "EventInput")?)?;
-        json::dump(&ruby, event.as_value()).map(Self)
+        json::dump(&ruby, event.as_value()).map(Self::Input)
     }
 }
 
@@ -64,16 +72,14 @@ fn to_hash(ruby: &Ruby, value: Value, shape: &str) -> Result<RHash, Error> {
     ))
 }
 
-impl EventWrapper {
-    /// Reads the event within the bounds the official bindings apply, so an event they accept is
-    /// accepted here, and one they reject is rejected before Dogwood sees it.
-    pub fn parse(self) -> Result<EventInput, OpError> {
-        let event = from_str(&self.0)?;
-        check_event(&event).map_err(OpError::message)?;
-        EventJson::deserialize(event)
-            .map(EventInput::from)
-            .map_err(|e| OpError::message(format!("invalid event: {e}")))
-    }
+/// Reads an event's JSON text within the bounds the official bindings apply, so an event they
+/// accept is accepted here, and one they reject is rejected before Dogwood sees it.
+pub fn parse(text: &str) -> Result<EventInput, OpError> {
+    let event = from_str(text)?;
+    check_event(&event).map_err(OpError::message)?;
+    EventJson::deserialize(event)
+        .map(EventInput::from)
+        .map_err(|e| OpError::message(format!("invalid event: {e}")))
 }
 
 /// Parses JSON text as serde_json does, with the nesting capped first, since the parser then

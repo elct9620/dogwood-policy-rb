@@ -20,7 +20,7 @@ use magnus::{function, method, Error, Module, Object, RModule, Ruby};
 use crate::{
     authorizer_decision::RAuthorizerDecision,
     error::{self, AUTHORIZER_ERROR, EVENT_ERROR},
-    event::EventWrapper,
+    event::{self, EventWrapper},
     lowered_policy_set::RLoweredPolicySet,
     utils::{on_core_stack, UtcTime},
 };
@@ -84,6 +84,16 @@ fn build_event(input: &EventInput, action: &ActionParts) -> Result<Event, String
 }
 
 // ─── the event surface an instance accepts ───────────────────────────
+
+/// What identifies an event, as an event envelope does: its action, its kind and when it
+/// happened. The checks read only these, however the event was given.
+#[derive(Clone, Copy)]
+struct EventEnvelope<'a> {
+    /// The fully qualified action id.
+    action: &'a str,
+    kind: &'a str,
+    timestamp: i64,
+}
 
 /// An action's namespace (the `Action` segment included) and bare id, as the
 /// schema declares them.
@@ -258,13 +268,13 @@ impl RAuthorizer {
     /// these checks are for a better error (the declared ids listed, a
     /// qualified id suggested). The timestamp check has no engine counterpart:
     /// the authorizer preserves timestamps as supplied.
-    fn check(&self, history: &History, event: &EventInput) -> Result<&ActionParts, String> {
-        let action = match self.surface.actions.get(&event.action) {
+    fn check(&self, history: &History, event: EventEnvelope) -> Result<&ActionParts, String> {
+        let action = match self.surface.actions.get(event.action) {
             Some(parts) => parts,
             None => {
                 // An id whose last segment matches exactly one known action is
                 // almost always a missing namespace — the bare-`"Read"` mistake.
-                let tail = event.action.rsplit("::").next().unwrap_or(&event.action);
+                let tail = event.action.rsplit("::").next().unwrap_or(event.action);
                 let mut same_tail = self
                     .surface
                     .actions
@@ -284,7 +294,7 @@ impl RAuthorizer {
             }
         };
 
-        if !self.surface.kinds.contains(&event.kind) {
+        if !self.surface.kinds.contains(event.kind) {
             return Err(format!(
                 "unknown event kind `{}`. The event schema declares {} — of which {} \
                  {} a decision point",
@@ -345,15 +355,60 @@ impl RAuthorizer {
         history: &mut History,
         event: &EventInput,
     ) -> Result<Option<AuthorizerDecision>, OpError> {
-        let action = self.check(history, event).map_err(OpError::message)?;
+        let envelope = EventEnvelope {
+            action: &event.action,
+            kind: &event.kind,
+            timestamp: event.timestamp,
+        };
+        let action = self.check(history, envelope).map_err(OpError::message)?;
         let built = build_event(event, action).map_err(OpError::message)?;
+        self.decide(history, &built)
+    }
 
+    /// Authorize one event built by an `EventBuilder`, checked as an event given as a Hash is.
+    /// The builder splits an action id given as text at its last `::`, so an id that holds `::`
+    /// itself names the action the schema declares only when built from its entity reference.
+    fn is_authorized_event(
+        &self,
+        history: &mut History,
+        event: &Event,
+    ) -> Result<Option<AuthorizerDecision>, OpError> {
+        let qualified = event
+            .namespace()
+            .iter()
+            .map(String::as_str)
+            .chain([event.action()])
+            .collect::<Vec<_>>()
+            .join("::");
+        let envelope = EventEnvelope {
+            action: &qualified,
+            kind: event.kind(),
+            timestamp: event.timestamp(),
+        };
+        let action = self.check(history, envelope).map_err(OpError::message)?;
+        if action.namespace != event.namespace() || action.id != event.action() {
+            return Err(OpError::message(format!(
+                "the event names the action `{qualified}` split at its last `::`, but the \
+                 action schema declares it as {}. Build the event from the action's entity \
+                 reference",
+                action.uid(),
+            )));
+        }
+        self.decide(history, event)
+    }
+
+    /// Decides an event that passed the checks, or records it when it is history only.
+    fn decide(
+        &self,
+        history: &mut History,
+        built: &Event,
+    ) -> Result<Option<AuthorizerDecision>, OpError> {
         // A decision event that does not conform is not ingested, yet `submit`
         // still answers it `Ok` (a fail-closed deny), so `Ok` alone does not
         // say the event entered the history. Ask the same check `submit` runs.
         let conforms = self
             .lowered
-            .check_event_conformance(&built, history.authorizer.mirror_rule())
+            .check_event_conformance(built, history.authorizer.mirror_rule())
             .is_ok();
 
         // `submit`, not `is_authorized`: the latter folds a *rejected* history
@@ -362,7 +417,7 @@ impl RAuthorizer {
         // silent data loss — a host logging a malformed `response` would see
         // success while later temporal checks never see the event — so the
         // rejection is reported instead, like every other check above.
-        let response = match history.authorizer.submit(&built) {
+        let response = match history.authorizer.submit(built) {
             Ok(response) => response,
             Err(rejection) => {
                 return Err(OpError::message(format!(
@@ -377,7 +432,7 @@ impl RAuthorizer {
         // the ordering untouched too — otherwise one bad event (say, a
         // timestamp in milliseconds) would block every later one.
         if conforms {
-            history.last_timestamp = Some(event.timestamp);
+            history.last_timestamp = Some(built.timestamp());
         }
 
         // `None` is a history-only event: temporal state advanced, no verdict.
@@ -405,7 +460,7 @@ impl RAuthorizer {
         fail_closed(&mut verdict, &mut determining_rules, &errors);
         let decision = AuthorizerDecision {
             index: history.decisions,
-            timestamp: event.timestamp,
+            timestamp: built.timestamp(),
             verdict,
             allowed: verdict == Verdict::Allow,
             determining_rules,
@@ -446,8 +501,9 @@ impl RAuthorizer {
         event: EventWrapper,
     ) -> Result<Option<RAuthorizerDecision>, Error> {
         rb_self
-            .with(ruby, |history| -> Result<_, OpError> {
-                rb_self.is_authorized(history, &event.parse()?)
+            .with(ruby, |history| match event {
+                EventWrapper::Built(event) => rb_self.is_authorized_event(history, &event.0),
+                EventWrapper::Input(text) => rb_self.is_authorized(history, &event::parse(&text)?),
             })?
             .map(|decision| decision.map(RAuthorizerDecision::from))
             .map_err(|e| error::raise(ruby, &EVENT_ERROR, &e))
@@ -529,7 +585,9 @@ pub fn init(ruby: &Ruby, module: &RModule) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
-    use dogwood_ops::{inputs, ops::lower_for_authorizer, EventInput};
+    use dogwood_ops::{
+        dogwood_language::Event, inputs, live::to_value, ops::lower_for_authorizer, EventInput,
+    };
     use serde_json::{json, Value as Json};
 
     const SCHEMA: &str = r#"namespace Drupe {
@@ -633,6 +691,47 @@ forbid (principal, action, resource) when { context.input.user == "carol" && pri
         }
     }
 
+    /// This authorizer given each event as an `EventBuilder` builds it from the same parts, its
+    /// action named as text.
+    struct Built(super::RAuthorizer);
+
+    impl Built {
+        fn event(input: &EventInput) -> Event {
+            let mut builder = Event::builder(&input.action, &input.kind).timestamp(input.timestamp);
+            if let Some(p) = &input.principal {
+                builder = builder.principal_for(&p.ty, &p.id);
+            }
+            if let Some(r) = &input.resource {
+                builder = builder.resource_for(&r.ty, &r.id);
+            }
+            for (group, fields) in &input.logged {
+                for (name, value) in fields {
+                    builder = builder.field(group, name, to_value(value, 1).unwrap());
+                }
+            }
+            for (group, fields) in &input.context {
+                for (name, value) in fields {
+                    builder = builder.request_context(group, name, to_value(value, 1).unwrap());
+                }
+            }
+            builder.build()
+        }
+    }
+
+    impl Live for Built {
+        fn authorize(&mut self, event: &Json) -> Json {
+            let event = Self::event(&serde_json::from_value(event.clone()).unwrap());
+            let mut history = self.0.history.lock().unwrap();
+            as_json(self.0.is_authorized_event(&mut history, &event))
+        }
+        fn state(&self) -> Json {
+            self.0.state()
+        }
+        fn start_over(&mut self) {
+            self.0.start_over();
+        }
+    }
+
     /// `dogwood_ops::LiveAuthorizer` and this one, built from the same sources.
     fn both(policy: &str, schema: &str) -> (dogwood_ops::LiveAuthorizer, super::RAuthorizer) {
         let lowered =
@@ -677,6 +776,34 @@ forbid (principal, action, resource) when { context.input.user == "carol" && pri
         let failed_closed = &expected[events.len() - 1]["ok"];
         assert_eq!(failed_closed["verdict"], "deny", "{failed_closed}");
         assert_ne!(failed_closed["errors"], json!([]), "{failed_closed}");
+    }
+
+    #[test]
+    fn decides_a_built_event_as_the_same_event_given_as_input() {
+        let events = [
+            event("Read", "request", 0, json!("alice")),
+            event("Login", "response", 1, json!("alice")),
+            event("Read", "request", 2, json!("alice")),
+            event("Read", "request", 3, json!("bot-1")),
+            event("Login", "response", 4, json!(5)),
+            event("Read", "request", 4, json!("alice")),
+            event("Read", "request", 3, json!("alice")),
+            json!({ "action": "Read", "timestamp": 6 }),
+            json!({ "action": "Drupe::Action::Write", "timestamp": 6 }),
+            json!({ "action": "Drupe::Action::Read", "kind": "audit", "timestamp": 6 }),
+            event("Read", "error", 7, json!("alice")),
+            event("Login", "response", 9, json!("carol")),
+            event("Read", "request", 10, json!("carol")),
+        ];
+        let (_, mut input) = both(POLICY, SCHEMA);
+        let (_, built) = both(POLICY, SCHEMA);
+
+        let expected = input.outcomes(&events);
+        assert_eq!(Built(built).outcomes(&events), expected);
+        assert!(
+            expected.iter().filter(|o| o.get("err").is_some()).count() >= 5,
+            "the events reach every check"
+        );
     }
 
     #[test]
