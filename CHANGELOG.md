@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.0](https://github.com/elct9620/dogwood-policy-rb/compare/v0.4.0...v0.5.0) (2026-12-13)
+
+
+### Features
+
+* authorize an event built by an EventBuilder ([4f85c92](https://github.com/elct9620/dogwood-policy-rb/commit/4f85c925c075f91a93420f889e9399ffa4651e79))
+* build an event with an EventBuilder ([9c4d6e6](https://github.com/elct9620/dogwood-policy-rb/commit/9c4d6e67ada9b1cd9eae6aabecad56cb9fb70dc0))
+* give decisions and replay results as hashes ([84dea3e](https://github.com/elct9620/dogwood-policy-rb/commit/84dea3e2b217e0803ff054cece5e794bc47eff56))
+* pass dates and addresses as Cedar extension values ([7558b76](https://github.com/elct9620/dogwood-policy-rb/commit/7558b76375b2c634655a35bb4f7fd8d2d09029d1))
+* pass Rails durations as Cedar duration values ([39d8e4e](https://github.com/elct9620/dogwood-policy-rb/commit/39d8e4ee884c1cb37bc5d3d4fc90bb2a6ab6fd28))
+* read cedar_policy containers by their values ([524e015](https://github.com/elct9620/dogwood-policy-rb/commit/524e015ab39e748177abe4f69d3121aee67065cf))
+* take provider declarations as data ([9dea1f3](https://github.com/elct9620/dogwood-policy-rb/commit/9dea1f352504dd2665518fde927635403d2e1aed))
+
 ## [0.4.0](https://github.com/elct9620/dogwood-policy-rb/compare/v0.3.0...v0.4.0) (2026-12-11)
 
 

@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    dogwood_policy (0.4.0)
+    dogwood_policy (0.5.0)
       bigdecimal (>= 3.1)
       json (>= 2.15.2)
 
